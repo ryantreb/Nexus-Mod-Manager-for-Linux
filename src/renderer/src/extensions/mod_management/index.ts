@@ -867,7 +867,12 @@ function genUpdateModDeployment(installManager: InstallManager) {
               }
 
               progress(t("Running pre-deployment events"), 2);
-              await api.emitAndAwait("will-deploy", profile.id, lastDeployment, deployOptions);
+              const checks = await api.emitAndAwait("will-deploy", profile.id, lastDeployment, deployOptions);
+              for (const check of checks ?? []) {
+                if (check && typeof check.cancelDeployment === "string") {
+                  throw new ProcessCanceled(check.cancelDeployment);
+                }
+              }
 
               // need to update the profile so that if a will-deploy handler disables a mod, that
               // actually has an affect on this deployment

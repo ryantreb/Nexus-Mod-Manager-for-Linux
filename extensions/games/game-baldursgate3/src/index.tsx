@@ -17,6 +17,7 @@ import * as _ from "lodash";
 import * as React from "react";
 
 import { isNativeGame, nativeVersion, setSteamDiscovery } from "./linuxGame";
+import { checkInjectorFiles, checkStagedInjector } from "./binaryMods";
 import PakInfoCache from "./cache";
 import {
   GAME_ID,
@@ -339,13 +340,18 @@ function main(context: types.IExtensionContext) {
     },
   );
 
+  const nativeInstaller = (install: typeof installBG3SE) => async (files: string[], root: string) => {
+    await checkInjectorFiles(discoveredPath(), root, files);
+    return install(files);
+  };
+
   context.registerInstaller("bg3-lslib-divine-tool", 15, testLSLib as any, installLSLib as any);
-  context.registerInstaller("bg3-bg3se", 15, testBG3SE as any, installBG3SE as any);
+  context.registerInstaller("bg3-bg3se", 15, testBG3SE as any, nativeInstaller(installBG3SE) as any);
   context.registerInstaller(
     "bg3-engine-injector",
     20,
     testEngineInjector as any,
-    installEngineInjector as any,
+    nativeInstaller(installEngineInjector) as any,
   );
   context.registerInstaller("bg3-replacer", 25, testReplacer as any, installReplacer as any);
   context.registerInstaller("bg3-modfixer", 25, testModFixer as any, installModFixer as any);
@@ -493,6 +499,22 @@ function main(context: types.IExtensionContext) {
   context.registerSettings("Mods", Settings, undefined, isBG3, 150);
 
   context.once(() => {
+    context.api.onAsync("will-deploy", async (profileId: string) => {
+      const state = context.api.getState();
+      const profile = selectors.profileById(state, profileId);
+      if (profile?.gameId !== GAME_ID || !isNativeGame(discoveredPath())) return;
+      const staging = selectors.installPathForGame(state, GAME_ID);
+      for (const [id, entry] of Object.entries(profile.modState ?? {})) {
+        const mod = state.persistent.mods[GAME_ID]?.[id];
+        if (entry.enabled && mod?.installationPath && [MOD_TYPE_BG3SE, "dinput"].includes(mod.type)) {
+          try {
+            await checkStagedInjector(discoveredPath(), path.join(staging, mod.installationPath));
+          } catch (error) {
+            return { cancelDeployment: error.message };
+          }
+        }
+      }
+    });
     context.api.onStateChange(["session", "base", "toolsRunning"], (prev: any, current: any) => {
       // when a tool exits, re-read the load order from disk as it may have been
       // changed
