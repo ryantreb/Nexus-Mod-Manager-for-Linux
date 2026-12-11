@@ -412,7 +412,7 @@ async function main() {
         );
         await runPackagedHost(path.join(root, "live"), app, path.dirname(path.resolve(lslib)));
     } finally {
-        await fsp.rm(root, { recursive: true, force: true });
+        await fsp.rm(root, { recursive: true, force: true, maxRetries: 8, retryDelay: 200 });
     }
 }
 main().catch((error) => {
