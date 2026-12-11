@@ -39,3 +39,20 @@ user-local .NET 9 installation also works when Vortex starts with
 The **Re-install LSLib/Divine** action supplies the LSLib library.
 
 If apt cannot locate the runtime, follow the [Ubuntu .NET backports setup](../install-instructions/debian-based.md) and install `dotnet-runtime-9.0`. Verify that `dotnet --list-runtimes` includes `Microsoft.NETCore.App 9.0`.
+
+### Verify the packaged BG3 extension
+
+After a production build, run the following command from the checkout with the
+extracted LSLib release available. The test compares the shipped renderer,
+extension and reader with the build outputs. It runs the packaged Electron
+runtime with a temporary profile, a two-module test PAK and a fixture Vortex
+host. It exercises installation, hardlink deployment, disabling one module,
+XML export and import, and reporting unmanaged packages after purge.
+
+```bash
+node scripts/test-bg3-ubuntu.cjs dist/vortex_2.11.0-4_amd64.deb /path/to/Tools/LSLib.dll
+```
+
+The fixture PAK contains two copies of the test module in
+`extensions/games/game-baldursgate3/src/__fixtures__/pakSource`, with distinct
+UUIDs and names. LSLib 1.20.4 created the archive.
