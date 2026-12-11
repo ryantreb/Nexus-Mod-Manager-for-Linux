@@ -614,9 +614,8 @@ export class GameModeManager {
   }
 
   private async reportSteamPrefixWarnings(): Promise<void> {
-    const missingPrefixes = new Map(
+    const steamEntries = new Map(
       (await Steam.allGames())
-        .filter((entry) => entry.prefixState === "missing")
         .map((entry) => [path.normalize(entry.gamePath), entry]),
     );
     const { discovered } = this.mStore.getState().settings.gameMode;
@@ -624,8 +623,14 @@ export class GameModeManager {
 
     for (const [gameId, discovery] of Object.entries(discovered)) {
       if (discovery.store !== "steam" || !discovery.path) continue;
-      const entry = missingPrefixes.get(path.normalize(discovery.path));
+      const entry = steamEntries.get(path.normalize(discovery.path));
       if (entry === undefined) continue;
+      if (!!discovery.steamForcedProton !== !!entry.forcedProton) {
+        this.mStore.dispatch(addDiscoveredGame(gameId, {
+          ...discovery, steamForcedProton: !!entry.forcedProton,
+        }));
+      }
+      if (entry.prefixState !== "missing") continue;
 
       const id = `steam-prefix-${gameId}`;
       prefixWarnings.add(id);

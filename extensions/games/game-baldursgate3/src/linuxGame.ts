@@ -2,7 +2,16 @@ import { createReadStream, existsSync } from "fs";
 import * as os from "os";
 import * as path from "path";
 
+type SteamDiscovery = { path?: string; store?: string; steamForcedProton?: boolean };
+let getDiscovery: () => SteamDiscovery | undefined = () => undefined;
+
+export function setSteamDiscovery(lookup: typeof getDiscovery) {
+  getDiscovery = lookup;
+}
+
 export function isNativeGame(gamePath?: string) {
+  const discovery = getDiscovery();
+  if (discovery?.path === gamePath && discovery?.store === "steam" && discovery.steamForcedProton) return false;
   return process.platform === "linux" && !!gamePath && existsSync(path.join(gamePath, "bin", "bg3"));
 }
 

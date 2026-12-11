@@ -16,7 +16,7 @@ import { getProductVersionLocalized } from "exe-version";
 import * as _ from "lodash";
 import * as React from "react";
 
-import { isNativeGame, nativeVersion } from "./linuxGame";
+import { isNativeGame, nativeVersion, setSteamDiscovery } from "./linuxGame";
 import PakInfoCache from "./cache";
 import {
   GAME_ID,
@@ -272,6 +272,7 @@ async function getGameVersion(gamePath: string) {
 function main(context: types.IExtensionContext) {
   const discoveredPath = () => getGamePath(context.api);
   setDiscoveryLookup(discoveredPath);
+  setSteamDiscovery(() => context.api.getState().settings.gameMode.discovered?.[GAME_ID]);
   context.registerReducer(["settings", "baldursgate3"], reducer);
 
   context.registerGame({

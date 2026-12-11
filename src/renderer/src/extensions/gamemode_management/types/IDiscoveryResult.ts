@@ -17,6 +17,8 @@ export interface IDiscoveryResult {
   path?: string;
   pathSetManually?: boolean;
   store?: string;
+  /** Per-game Steam compatibility override observed during the latest scan. */
+  steamForcedProton?: boolean;
   tools?: {
     [id: string]: IDiscoveredTool;
   };

@@ -38,6 +38,14 @@ describe("Steam game compatibility", () => {
     },
   );
 
+  it("honours forced Proton when a native executable remains installed", async () => {
+    const steam = await makeTempDir("steam-");
+    await writeInto(steam, "bg3");
+    const info = await getProtonInfo(steam, steam, "1086940", path.join(steam, "bg3"), "GE-Proton9");
+    expect(info.usesProton).toBe(true);
+    expect(info.forcedProton).toBe(true);
+  });
+
   it("uses an explicit Proton mapping when the game executable is unknown", async () => {
     const steam = await makeTempDir("steam-");
     const steamApps = path.join(steam, "steamapps");

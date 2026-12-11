@@ -9,6 +9,7 @@ import { log } from "../log";
 
 export interface IProtonInfo {
   usesProton?: boolean;
+  forcedProton?: boolean;
   prefixState?: "ready" | "missing" | "inaccessible";
   compatDataPath?: string;
   protonPath?: string;
@@ -189,13 +190,14 @@ export async function getProtonInfo(
   executable?: string,
   protonName?: string,
 ): Promise<IProtonInfo> {
+  const forcedProton = /(^|[-_])proton($|[-_0-9])/i.test(protonName ?? "");
   if (executable !== undefined) {
     const executableStatus = await stat(executable).catch(() => undefined);
     if (!executableStatus?.isFile()) return {};
-    if (!isWindowsExecutable(executable)) return { usesProton: false };
+    if (!forcedProton && !isWindowsExecutable(executable)) return { usesProton: false };
   }
 
-  if (executable === undefined && !/(^|[-_])proton($|[-_0-9])/i.test(protonName ?? "")) return {};
+  if (executable === undefined && !forcedProton) return {};
 
   const compatDataPath = getCompatDataPath(steamAppsPath, appId);
   let prefixState: IProtonInfo["prefixState"];
@@ -205,7 +207,7 @@ export async function getProtonInfo(
   } catch (err) {
     prefixState = getErrorCode(err) === "ENOENT" ? "missing" : "inaccessible";
   }
-  if (prefixState !== "ready") return { usesProton: true, compatDataPath, prefixState };
+  if (prefixState !== "ready") return { usesProton: true, forcedProton, compatDataPath, prefixState };
 
   // Try to get configured Proton, fall back to latest
   let protonPath: string | undefined;
@@ -218,7 +220,7 @@ export async function getProtonInfo(
     protonPath = await findLatestProton(steamPath);
   }
 
-  return { usesProton: true, compatDataPath, protonPath, prefixState };
+  return { usesProton: true, forcedProton, compatDataPath, protonPath, prefixState };
 }
 
 /**
