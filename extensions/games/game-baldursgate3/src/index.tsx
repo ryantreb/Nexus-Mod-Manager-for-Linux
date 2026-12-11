@@ -1,4 +1,4 @@
-import { checkLinuxSetup } from "./linuxDiagnostics";
+import { checkLinuxSetup, showLaunchDiagnosis } from "./linuxDiagnostics";
 import * as path from "path";
 
 import { fs, selectors, types, util } from "@nexusmods/vortex-api";
@@ -503,6 +503,10 @@ function main(context: types.IExtensionContext) {
     context.api.showErrorNotification("Could not check Linux mod setup", error, { allowReport: false }));
   context.registerAction("fb-load-order-icons", 195, "inspect", {}, "Check Linux Mod Setup",
     () => { void checkSetup(); }, () => isBG3() && isNativeGame(discoveredPath()));
+
+  context.registerAction("fb-load-order-icons", 196, "inspect", {}, "Diagnose Last BG3 Launch", () => {
+    void showLaunchDiagnosis(context.api).catch((error) => context.api.showErrorNotification("Could not read BG3 logs", error));
+  }, () => isBG3() && isNativeGame(discoveredPath()));
 
   context.registerSettings("Mods", Settings, undefined, isBG3, 150);
 
