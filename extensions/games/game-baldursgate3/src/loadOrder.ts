@@ -1,3 +1,4 @@
+import { compareModuleOrder, importModuleOrder, type PackageModule } from "./reconcile";
 import { writeProfileFile } from "./profileFiles";
 import path from "path";
 
@@ -62,6 +63,7 @@ export async function serialize(
   logDebug("serialize autoExportToGame=", autoExportToGame);
 
   if (autoExportToGame) autoExportDebouncer.schedule(undefined, context.api);
+  else await reportOrderDifference(context.api, loadOrder);
 
   return Promise.resolve();
 }
@@ -169,6 +171,7 @@ export async function deserialize(context: types.IExtensionContext): Promise<typ
     //const sortedAndFilteredData =
 
     // return
+    await reportOrderDifference(context.api, filteredLoadOrder);
     return filteredLoadOrder.sort((a, b) => +b.locked - +a.locked);
   } catch (err) {
     return Promise.reject(err);
@@ -233,7 +236,7 @@ export async function importModSettingsFile(api: types.IExtensionApi): Promise<b
   // if no path selected, then cancel probably pressed
   if (selectedPath === undefined) return;
 
-  processLsxFile(api, selectedPath);
+  await processLsxFile(api, selectedPath);
 }
 
 export async function importModSettingsGame(api: types.IExtensionApi): Promise<boolean | void> {
@@ -249,7 +252,7 @@ export async function importModSettingsGame(api: types.IExtensionApi): Promise<b
     return;
   }
 
-  processLsxFile(api, gameSettingsPath);
+  await processLsxFile(api, gameSettingsPath);
 }
 
 function checkIfDuplicateExists(arr) {
@@ -345,103 +348,10 @@ export async function processLsxFile(api: types.IExtensionApi, lsxPath: string) 
       uuidArray = Array.from(new Set(uuidArray));
     }
 
-    const lsxModNodes: IModNode[] = modsNode.children[0].node;
-
-    /*
-    // get mods, in the above order, from the mods section of the file 
-    const lsxMods:IModNode[] = uuidArray.map((uuid) => {
-      return lsxModNodes.find(modNode => modNode.attribute.find(attr => (attr.$.id === 'UUID') && (attr.$.value === uuid)));
-    });*/
-
-    logDebug(`processLsxFile lsxModNodes=`, lsxModNodes);
-
-    // we now have all the information from file that we need
-
-    // lets get all paks from the folder
     const paks = await readPAKs(api);
-
-    // are there any pak files not in the lsx file?
-    const missing = paks.reduce((acc, curr) => {
-      // if current pak has no associated pak, then we skip. we defintely aren't adding this pak if vortex hasn't managed it.
-      if (curr.mod === undefined) {
-        return acc;
-      }
-
-      // if current pak, which vortex has definately managed, isn't already in the lsx file, then this is missing and we need to load order
-      if (
-        lsxModNodes.find((lsxEntry) =>
-          lsxEntry.attribute.find(
-            (attr) => attr.$.id === "Name" && attr.$.value === curr.info.name,
-          ),
-        ) === undefined
-      )
-        acc.push(curr);
-
-      // skip this
-      return acc;
-    }, []);
-
-    logDebug("processLsxFile - missing pak files that have associated mods =", missing);
-
-    // build a load order from the lsx file and add any missing paks at the end?
-
-    //let newLoadOrder: types.ILoadOrderEntry[] = [];
-
-    // loop through lsx mod nodes and find the pak they are associated with
-
-    let newLoadOrder: types.ILoadOrderEntry[] = lsxModNodes.reduce((acc, curr) => {
-      // find the bg3Pak this is refering too as it's easier to get all the information
-      const pak = paks.find(
-        (pak) => pak.info.name === curr.attribute.find((attr) => attr.$.id === "Name").$.value,
-      );
-
-      // if the pak is found, then we add a load order entry. if it isn't, then its prob been deleted in vortex and lsx has an extra entry
-      if (pak !== undefined) {
-        acc.push({
-          id: pak.entryId,
-          modId: pak?.mod?.id,
-          enabled: true,
-          name: pak.info?.name || path.basename(pak.fileName, ".pak"),
-          data: pak.info,
-          locked: pak.info.isListed,
-        });
-      }
-
-      return acc;
-    }, []);
-
-    logDebug("processLsxFile (before adding missing) newLoadOrder=", newLoadOrder);
-
-    // Add any newly added mods to the bottom of the loadOrder.
-    missing.forEach((pak) => {
-      newLoadOrder.push({
-        id: pak.entryId,
-        modId: pak?.mod?.id,
-        enabled: true,
-        name: pak.info?.name || path.basename(pak.fileName, ".pak"),
-        data: pak.info,
-        locked: pak.info.isListed,
-      });
-    });
-
-    logDebug("processLsxFile (after adding missing) newLoadOrder=", newLoadOrder);
-
-    newLoadOrder.sort((a, b) => +b.locked - +a.locked);
-
-    logDebug("processLsxFile (after sorting) newLoadOrder=", newLoadOrder);
-
-    // get load order
-    //let loadOrder:types.LoadOrder = util.getSafe(api.getState(), ['persistent', 'loadOrder', profileId], []);
-    //logDebug('processLsxFile loadOrder=', loadOrder);
-
-    // manualy set load order?
+    const previous = state.persistent.loadOrder?.[profileId] ?? [];
+    const newLoadOrder = importModuleOrder(paks, uuidArray, previous);
     api.store.dispatch(actions.setFBLoadOrder(profileId, newLoadOrder));
-
-    //util.setSafe(api.getState(), ['persistent', 'loadOrder', profileId], newLoadOrder);
-
-    // get load order again?
-    //loadOrder = util.getSafe(api.getState(), ['persistent', 'loadOrder', profileId], []);
-    //logDebug('processLsxFile loadOrder=', loadOrder);
 
     api.dismissNotification("bg3-loadorder-import-activity");
 
@@ -460,6 +370,31 @@ export async function processLsxFile(api: types.IExtensionApi, lsxPath: string) 
     api.showErrorNotification("Failed to import load order", err, {
       allowReport: false,
     });
+  }
+}
+
+async function reportOrderDifference(api: types.IExtensionApi, order: types.LoadOrder) {
+  const id = "bg3-order-difference";
+  try {
+    const profile = await getActivePlayerProfile(api);
+    const { modsNode, modsOrderNode } = await getNodes(path.join(profilesPath(), profile, "modsettings.lsx"));
+    const format = await getDefaultModSettingsFormat(api);
+    const node = ["v7", "v8"].includes(format) ? modsNode : modsOrderNode ?? modsNode;
+    const uuids = (node?.children?.[0]?.node ?? []).map((entry) => getAttribute(entry, "UUID")).filter(Boolean);
+    const { pending, gameOnly, reordered } = compareModuleOrder(order, uuids);
+    if (!pending.length && !gameOnly.length && !reordered) {
+      api.dismissNotification(id);
+      return;
+    }
+    api.sendNotification({ id, type: "warning", title: "BG3 load order differs from Vortex",
+      message: `${pending.length} enabled only in Vortex, ${gameOnly.length} enabled only in BG3.` +
+        (reordered ? " Module order also differs." : "") + " Review Import from Game or Export to Game.",
+      actions: [{ title: "Details", action: () => api.showDialog("info", "Load order differences", {
+        text: "Enabled only in Vortex\n" + pending.join("\n") + "\n\nEnabled only in BG3\n" + gameOnly.join("\n"),
+      }, [{label: "Close"}]) }],
+    });
+  } catch (error) {
+    if (error.code !== "ENOENT") log("warn", "Could not compare the BG3 game order", { error: error.message });
   }
 }
 
@@ -580,6 +515,7 @@ async function exportTo(
     }
 
     await writeModSettings(api, modSettings, filepath);
+    if (filepath === path.join(profilesPath(), await getActivePlayerProfile(api), "modsettings.lsx")) api.dismissNotification("bg3-order-difference");
 
     if (!silent) {
       api.sendNotification({
@@ -692,7 +628,6 @@ export async function validate(prev: types.LoadOrder, current: types.LoadOrder):
   return undefined;
 }
 
-type PackageModule = ICacheEntry & { entryId: string };
 
 async function readPAKs(api: types.IExtensionApi): Promise<PackageModule[]> {
   const state = api.getState();
