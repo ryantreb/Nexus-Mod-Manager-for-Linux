@@ -1,0 +1,33 @@
+{
+  "$schema": "https://github.com/electron-userland/electron-builder/raw/refs/tags/v24.13.3/packages/app-builder-lib/scheme.json",
+  "extends": "./electron-builder.config.json",
+  "buildNumber": "1",
+  "extraMetadata": {
+    "homepage": "https://www.nexusmods.com/vortex"
+  },
+  "linux": {
+    "target": ["deb"],
+    "executableName": "com.nexusmods.vortex",
+    "executableArgs": ["%u"],
+    "category": "Game;Utility;"
+  },
+  "deb": {
+    "packageName": "vortex",
+    "artifactName": "vortex_${version}-${buildNumber}_${arch}.${ext}",
+    "packageCategory": "games",
+    "depends": [
+      "desktop-file-utils",
+      "libasound2t64",
+      "libatomic1",
+      "libgbm1",
+      "libgtk-3-0t64",
+      "libnotify4",
+      "libnss3",
+      "libsecret-1-0",
+      "libstdc++6",
+      "libxss1",
+      "libxtst6",
+      "xdg-utils"
+    ]
+  }
+}

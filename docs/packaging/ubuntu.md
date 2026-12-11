@@ -1,0 +1,33 @@
+# Ubuntu packaging
+
+Build on Ubuntu 24.04 amd64 for a package that can also run on Ubuntu 26.04.
+Follow the [Debian-based setup](../install-instructions/debian-based.md) first.
+From the repo root, build the production deploy tree and rebuild its native
+Electron modules:
+
+```bash
+NODE_ENV=production VORTEX_ELECTRON_REBUILD=skip pnpm nx run @vortex/main:publish
+(cd src/main/dist && PNPM_CONFIG_VERIFY_DEPS_BEFORE_RUN=false pnpm exec electron-rebuild)
+PNPM_CONFIG_VERIFY_DEPS_BEFORE_RUN=false pnpm -F @vortex/main run package:ubuntu -c.extraMetadata.version=2.11.0
+```
+
+The release version overrides the source manifest's placeholder. The Debian
+revision defaults to `1`; use `-c.buildNumber=2` for an updated package of the
+same release. Both versions can be kept in `dist/` for rollback.
+
+Install with `sudo apt install ./dist/vortex_2.11.0-1_amd64.deb`, then open
+**Vortex** from the applications menu as a normal user. The package installs a
+Nexus link handler. Enable **Handle Nexus Links** in Downloads settings if you
+want Vortex to handle those links by default.
+
+Close Vortex before installing an update. Back up the Vortex directory under
+`${XDG_CONFIG_HOME:-$HOME/.config}/Vortex` and any mod staging or downloads
+stored outside that directory. Install a newer `.deb` with `apt install` and
+reopen Vortex. The package manager owns the application files, while your
+profile and mod files are stored separately.
+
+To roll back, close Vortex and install the previous package with
+`sudo apt install --allow-downgrades ./dist/vortex_2.11.0-1_amd64.deb`. Restore
+the matching profile backup if the newer build changed its data format. Keep
+the current profile copy until the older build reopens successfully.
+`sudo apt remove vortex` removes the application and its desktop entry.

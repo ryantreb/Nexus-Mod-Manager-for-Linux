@@ -1,0 +1,30 @@
+/**
+ * Browse Nexus Extension
+ * Provides browsing functionality for Nexus Mods collections and mods
+ */
+
+import type { IExtensionContext } from "../../types/IExtensionContext";
+import { activeGameId } from "../../util/selectors";
+import { sessionReducer } from "./reducers/session";
+import BrowsePage from "./views/browse_page/BrowsePage";
+
+function init(context: IExtensionContext): boolean {
+  context.registerReducer(["session", "browse"], sessionReducer);
+
+  context.registerMainPage("search", "Browse", BrowsePage, {
+    priority: 0,
+    hotkey: "B",
+    group: "per-game",
+    visible: () => activeGameId(context.api.store.getState()) !== undefined,
+    props: () => ({
+      api: context.api,
+    }),
+    menuIcon: "grid_view",
+    newLayout: true,
+    isTranslucent: true,
+  });
+
+  return true;
+}
+
+export default init;

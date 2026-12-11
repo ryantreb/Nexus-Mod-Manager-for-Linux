@@ -1,0 +1,52 @@
+/* Style overrides applied when the modern layout is active.
+   The .modern-layout class is set on the LayoutContainer root element. */
+
+@layer base {
+    .modern-layout {
+        .dropdown-menu > li > a {
+            &:hover,
+            &:focus {
+                background-color: var(--color-surface-mid) !important;
+            }
+        }
+
+        .main-page-inner {
+            inset: 0 !important;
+        }
+
+        .mainpage-header-container {
+            background-color: var(--color-surface-high) !important;
+
+            .btn-default {
+                background-color: var(--color-surface-high) !important;
+
+                &:hover {
+                    background-color: var(--color-zinc-600) !important;
+                }
+            }
+        }
+
+        /* desktop.scss gives every link the default cursor, as a native app would, and
+           unlayered it beats any layered rule; a link in prose or a label is a link to the web. */
+        :is(.nxm-prose, .nxm-field-label) a[href] {
+            cursor: pointer !important;
+        }
+
+        /* And every role="button" too; a button is a button, whatever its element. */
+        [role="button"] {
+            cursor: pointer !important;
+        }
+
+        /* The legacy brand colour, where a region's two scrollbars meet. */
+        ::-webkit-scrollbar-corner {
+            background-color: transparent !important;
+        }
+
+        /* A modal takes focus itself when nothing inside it should, such as a dialog with no
+           default button. It isn't a control, so after a key press it shouldn't wear the
+           browser's own ring, which takes the system's accent colour and can be orange. */
+        .nxm-modal:focus-visible {
+            outline: none;
+        }
+    }
+}
