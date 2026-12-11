@@ -18,7 +18,7 @@ import { writeFileAtomic } from "../../../util/fsAtomic";
 import getVortexPath from "../../../util/getVortexPath";
 import type { TFunction } from "../../../util/i18n";
 import { log } from "../../../util/log";
-import { activeGameId, discoveryByGame, installPathForGame } from "../../../util/selectors";
+import { activeGameId, discoveryByGame, installPathForGame, lastActiveProfileForGame } from "../../../util/selectors";
 import { getSafe } from "../../../util/storeHelper";
 import { deBOM, makeQueue, truthy } from "../../../util/util";
 import { getGame } from "../../gamemode_management/util/getGame";
@@ -423,6 +423,8 @@ export async function fallbackPurge(api: IExtensionApi, gameId?: string): Promis
   for (const typeId of Object.keys(modPaths)) {
     await fallbackPurgeType(api, activator, gameId, typeId, modPaths[typeId], stagingPath);
   }
+  const profile = lastActiveProfileForGame(state, gameId);
+  if (profile) await api.emitAndAwait("did-purge", profile, Object.values(modPaths));
 }
 
 const activationQueue = makeQueue();

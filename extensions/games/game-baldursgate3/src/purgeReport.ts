@@ -29,9 +29,9 @@ export async function reportPurge(api: types.IExtensionApi, justPurged: boolean)
   const manifest = await util.getManifest(api, "", GAME_ID);
   const recorded = new Set(manifest.files.map((file) => path.normalize(file.deployedRelPath ?? path.join(file.target ?? "", file.relPath))));
   if (justPurged) {
-    previous = current;
+    previous = current.filter((name) => !recorded.has(name));
     await mkdir(directory, { recursive: true });
-    await writeProfileFile(snapshot, JSON.stringify(current));
+    await writeProfileFile(snapshot, JSON.stringify(previous));
   }
   const result = comparePurge(current, recorded, previous);
   const id = "bg3-purge-report";
@@ -44,7 +44,7 @@ export async function reportPurge(api: types.IExtensionApi, justPurged: boolean)
       text: [
         api.translate("Untracked files present at purge"), ...result.remaining,
         api.translate("New untracked files. BG3 subscriptions can restore packages."), ...result.added,
-        api.translate("Recorded in the Vortex deployment manifest"), ...result.recorded,
+        api.translate("Paths recorded in the Vortex deployment manifest (current file ownership unverified)"), ...result.recorded,
       ].join("\n"),
     }, [{label: "Close"}])}],
   });

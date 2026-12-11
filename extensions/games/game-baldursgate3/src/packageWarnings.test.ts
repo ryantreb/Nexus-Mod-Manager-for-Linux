@@ -9,3 +9,9 @@ it("names the risky paths and ignores empty readmes and uppercase icon paths", (
   expect(findings).toHaveLength(3);
   expect(findings.every((message) => message.includes("Dodge.pak"))).toBe(true);
 });
+
+it("identifies an empty generated stats input on Linux", () => {
+  const file = "Public/Example/Stats/Generated/Data/Status.txt";
+  expect(packageWarnings("Example.pak", [file + "\t0"])[0]).toContain(file);
+  expect(packageWarnings("Example.pak", [file + "\t10"])).toEqual([]);
+});

@@ -191,7 +191,7 @@ declare module "../../types/IExtensionContext" {
     // every deployments map below is keyed by mod type id
     "check-mod-deployment": (gameId: string, modIds: string[]) => void | { cancelDeployment: string };
     "will-purge": (profileId: string, deployments: Record<string, IDeployedFile[]>) => void;
-    "did-purge": (profileId: string) => void;
+    "did-purge": (profileId: string, paths?: string[]) => void;
     "did-deploy": (
       profileId: string,
       deployments: Record<string, IDeployedFile[]>,

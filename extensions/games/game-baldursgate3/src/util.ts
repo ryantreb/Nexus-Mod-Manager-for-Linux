@@ -75,6 +75,10 @@ export async function globalProfilePath(api: types.IExtensionApi) {
   return path.join(bg3ProfileId === "global" && process.platform !== "linux" ? documentsPath() : profilesPath(), bg3ProfileId);
 }
 
+export async function gameSettingsPath(api: types.IExtensionApi) {
+  return path.join(await globalProfilePath(api), "modsettings.lsx");
+}
+
 export function getPlayerProfiles() {
   let cached = [];
   try {

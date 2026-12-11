@@ -132,6 +132,7 @@ export async function listPackage(api: types.IExtensionApi, pakPath: string): Pr
         { id: "bg3-dotnet-error", allowReport: false, isBBCode: true },
       );
     }
+    throw error;
   }
 
   return parsePackageListOutput(res?.stdout ?? "");

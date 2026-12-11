@@ -1,3 +1,4 @@
+import { writeProfileFile } from "./profileFiles";
 import { reportPurge } from "./purgeReport";
 import { checkLinuxSetup, showLaunchDiagnosis } from "./linuxDiagnostics";
 import * as path from "path";
@@ -76,8 +77,7 @@ import {
   readStoredLO,
   getDefaultModSettings,
   getDefaultModSettingsFormat,
-  getActivePlayerProfile,
-  profilesPath,
+  gameSettingsPath,
   convertV6toV7,
   convertToV8,
   fileExists,
@@ -106,8 +106,11 @@ async function ensureGlobalProfile(api: types.IExtensionApi, discovery: types.ID
       try {
         await fs.statAsync(modSettingsFilePath);
       } catch (err) {
+        if (err.code !== "ENOENT") throw err;
         const defaultModSettings = await getDefaultModSettings(api);
-        await fs.writeFileAsync(modSettingsFilePath, defaultModSettings, { encoding: "utf8" });
+        await fs.writeFileAsync(modSettingsFilePath, defaultModSettings, { encoding: "utf8", flag: "wx" }).catch((error) => {
+          if (error.code !== "EEXIST") throw error;
+        });
       }
     } catch (err) {
       return Promise.reject(err);
@@ -218,17 +221,16 @@ async function onGameModeActivated(api: types.IExtensionApi, gameId: string) {
   }
   try {
     await migrate(api);
-    const bg3ProfileId = await getActivePlayerProfile(api);
-    const gameSettingsPath: string = path.join(profilesPath(), bg3ProfileId, "modsettings.lsx");
+    const settingsPath = await gameSettingsPath(api);
     // The game generates modsettings.lsx on first run for the active player
     // profile. If it's absent (game never launched on this profile, or the
     // profile resolved to the "global" fallback) there is nothing to read or
     // convert yet, so skip rather than surfacing "Failed to migrate" on every
     // startup. The load-order export path guides the user to run the game once.
-    if (!(await fileExists(gameSettingsPath))) {
-      logDebug("modsettings.lsx not found, skipping load order migration", gameSettingsPath);
+    if (!(await fileExists(settingsPath))) {
+      logDebug("modsettings.lsx not found, skipping load order migration", settingsPath);
     } else {
-      const nodes = await getNodes(gameSettingsPath);
+      const nodes = await getNodes(settingsPath);
       const { modsNode, modsOrderNode } = nodes;
       if (modsNode.children === undefined || (modsNode.children[0] as any) === "") {
         modsNode.children = [{ node: [] }];
@@ -238,10 +240,9 @@ async function onGameModeActivated(api: types.IExtensionApi, gameId: string) {
       const currentFormat = nodes.version?.major === "4" && Number(nodes.version.minor) >= Number(format.slice(1));
       if (!currentFormat && modsOrderNode === undefined && ["v7", "v8"].includes(format)) {
         const convFunc = format === "v7" ? convertV6toV7 : convertToV8;
-        const data = await fs.readFileAsync(gameSettingsPath, { encoding: "utf8" });
+        const data = await fs.readFileAsync(settingsPath, { encoding: "utf8" });
         const newData = await convFunc(data);
-        await fs.removeAsync(gameSettingsPath).catch((err) => Promise.resolve());
-        await fs.writeFileAsync(gameSettingsPath, newData, { encoding: "utf8" });
+        await writeProfileFile(settingsPath, newData);
       }
     }
   } catch (err) {
@@ -492,18 +493,16 @@ function main(context: types.IExtensionContext) {
     {},
     "Open Load Order File",
     () => {
-      getActivePlayerProfile(context.api).then((bg3ProfileId) => {
-        const gameSettingsPath: string = path.join(profilesPath(), bg3ProfileId, "modsettings.lsx");
-        util.opn(gameSettingsPath).catch(() => null);
-      });
+      void gameSettingsPath(context.api).then((target) => util.opn(target)).catch((error) =>
+        context.api.showErrorNotification("Could not open the BG3 load order", error));
     },
     isBG3,
   );
 
-  const checkSetup = () => Promise.all([checkLinuxSetup(context.api), reportPurge(context.api, false)]).catch((error) =>
+  const checkSetup = (manual = false) => Promise.all([checkLinuxSetup(context.api, manual), reportPurge(context.api, false)]).catch((error) =>
     context.api.showErrorNotification("Could not check Linux mod setup", error, { allowReport: false }));
   context.registerAction("fb-load-order-icons", 195, "inspect", {}, "Check Linux Mod Setup",
-    () => { void checkSetup(); }, () => isBG3() && isNativeGame(discoveredPath()));
+    () => { void checkSetup(true); }, () => isBG3() && isNativeGame(discoveredPath()));
 
   context.registerAction("fb-load-order-icons", 196, "inspect", {}, "Diagnose Last BG3 Launch", () => {
     void showLaunchDiagnosis(context.api).catch((error) => context.api.showErrorNotification("Could not read BG3 logs", error));
@@ -512,7 +511,8 @@ function main(context: types.IExtensionContext) {
   context.registerSettings("Mods", Settings, undefined, isBG3, 150);
 
   context.once(() => {
-    context.api.onAsync("did-purge", async (profileId: string) => {
+    context.api.onAsync("did-purge", async (profileId: string, paths?: string[]) => {
+      if (paths && !paths.some((dir) => path.resolve(dir) === path.resolve(modsPath()))) return;
       if (selectors.profileById(context.api.getState(), profileId)?.gameId === GAME_ID) {
         await reportPurge(context.api, true);
       }

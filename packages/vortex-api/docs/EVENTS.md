@@ -52,7 +52,7 @@ Register event handlers inside `context.once()` to ensure all extensions are loa
 | `will-deploy`        | `(profileId: string, deployment?: IDeploymentManifest)`     | Async. Before deployment begins        |
 | `did-deploy`         | `(profileId: string, deployment?: IDeploymentManifest)`     | Async. After deployment completes      |
 | `will-purge`         | `(profileId: string, lastDeployment?: IDeploymentManifest)` | Async. Before purge (un-deploy) begins |
-| `did-purge`          | `(profileId: string)`                                       | Async. After purge completes           |
+| `did-purge`          | `(profileId: string)`                                       | Async. After purge completes. Optional second argument lists affected destination paths           |
 | `deploy-mods`        | `(profileId: string, cb?, ...)`                             | Request mod deployment                 |
 | `deploy-single-mod`  | `(gameId: string, modId: string, ...)`                      | Async. Deploy a single mod             |
 | `purge-mods`         | `(allowFallback: boolean, cb: (err: Error) => void)`        | Purge all deployed mods                |

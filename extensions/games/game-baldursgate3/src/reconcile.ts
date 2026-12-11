@@ -20,7 +20,7 @@ export function importModuleOrder(paks: PackageModule[], gameIds: string[], prev
   const rank = new Map(gameIds.map((id, index) => [id.toLowerCase(), index]));
   const disabled = new Set(previous.filter((e) => !e.enabled).map((e) => e.data?.uuid?.toLowerCase()).filter(Boolean));
   const key = (pak: PackageModule) => pak.info.uuid?.toLowerCase();
-  return paks.filter((pak) => pak.mod || rank.has(key(pak)) || pak.info.isListed)
+  return paks.filter((pak) => pak.mod || rank.has(key(pak)) || disabled.has(key(pak)) || pak.info.isListed)
     .sort((a, b) => Number(b.isListed) - Number(a.isListed) ||
       (rank.get(key(a)) ?? Infinity) - (rank.get(key(b)) ?? Infinity))
     .map((pak) => ({

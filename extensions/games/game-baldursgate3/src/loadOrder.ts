@@ -17,13 +17,11 @@ import {
   fileExists,
   findNode,
   forceRefresh,
-  getActivePlayerProfile,
+  gameSettingsPath,
   getGamePath,
   getDefaultModSettingsFormat,
-  getPlayerProfiles,
   logDebug,
   modsPath,
-  profilesPath,
 } from "./util";
 
 // Coalesces the per-change auto-exports while the user is actively sorting;
@@ -160,7 +158,7 @@ export async function deserialize(context: types.IExtensionContext): Promise<typ
       filteredLoadOrder.push({
         id: pak.entryId,
         modId: managedModId(pak),
-        enabled: true, // not using load order for enabling/disabling
+        enabled: pak.isListed || managedModId(pak) !== undefined,
         name: pak.info?.name || path.basename(pak.fileName, ".pak"),
         data: pak.info,
         locked: pak.info.isListed,
@@ -242,19 +240,18 @@ export async function importModSettingsFile(api: types.IExtensionApi): Promise<b
 }
 
 export async function importModSettingsGame(api: types.IExtensionApi): Promise<boolean | void> {
-  const bg3ProfileId = await getActivePlayerProfile(api);
-  const gameSettingsPath: string = path.join(profilesPath(), bg3ProfileId, "modsettings.lsx");
+  const settingsPath = await gameSettingsPath(api);
 
-  logDebug("importModSettingsGame gameSettingsPath=", gameSettingsPath);
+  logDebug("importModSettingsGame gameSettingsPath=", settingsPath);
 
   // The game writes modsettings.lsx on first run; if it isn't there yet there's
   // nothing to import, so skip instead of surfacing a "Failed to import" error.
-  if (!(await fileExists(gameSettingsPath))) {
+  if (!(await fileExists(settingsPath))) {
     logDebug("importModSettingsGame: modsettings.lsx not found, skipping", gameSettingsPath);
     return;
   }
 
-  await processLsxFile(api, gameSettingsPath);
+  await processLsxFile(api, settingsPath);
 }
 
 function checkIfDuplicateExists(arr) {
@@ -378,8 +375,7 @@ export async function processLsxFile(api: types.IExtensionApi, lsxPath: string) 
 async function reportOrderDifference(api: types.IExtensionApi, order: types.LoadOrder) {
   const id = "bg3-order-difference";
   try {
-    const profile = await getActivePlayerProfile(api);
-    const { modsNode, modsOrderNode } = await getNodes(path.join(profilesPath(), profile, "modsettings.lsx"));
+    const { modsNode, modsOrderNode } = await getNodes(await gameSettingsPath(api));
     const format = await getDefaultModSettingsFormat(api);
     const node = ["v7", "v8"].includes(format) ? modsNode : modsOrderNode ?? modsNode;
     const uuids = (node?.children?.[0]?.node ?? []).map((entry) => getAttribute(entry, "UUID")).filter(Boolean);
@@ -388,11 +384,14 @@ async function reportOrderDifference(api: types.IExtensionApi, order: types.Load
       api.dismissNotification(id);
       return;
     }
+    const names = new Map(order.map((entry) => [entry.data?.uuid?.toLowerCase(), entry.name]));
+    const describe = (uuid: string) => names.get(uuid) ? names.get(uuid) + " (" + uuid + ")" : uuid;
     api.sendNotification({ id, type: "warning", title: "BG3 load order differs from Vortex",
-      message: `${pending.length} enabled only in Vortex, ${gameOnly.length} enabled only in BG3.` +
-        (reordered ? " Module order also differs." : "") + " Review Import from Game or Export to Game.",
+      message: "Only in Vortex: {{pending}}. Only in BG3: {{gameOnly}}. Review Import from Game or Export to Game.",
+      replace: { pending: pending.length, gameOnly: gameOnly.length },
       actions: [{ title: "Details", action: () => api.showDialog("info", "Load order differences", {
-        text: "Enabled only in Vortex\n" + pending.join("\n") + "\n\nEnabled only in BG3\n" + gameOnly.join("\n"),
+        text: [api.translate("Enabled only in Vortex"), ...pending.map(describe), api.translate("Enabled only in BG3"),
+          ...gameOnly.map(describe), ...(reordered ? [api.translate("Current BG3 order"), ...uuids.map(describe)] : [])].join("\n"),
       }, [{label: "Close"}]) }],
     });
   } catch (error) {
@@ -517,7 +516,6 @@ async function exportTo(
     }
 
     await writeModSettings(api, modSettings, filepath);
-    if (filepath === path.join(profilesPath(), await getActivePlayerProfile(api), "modsettings.lsx")) api.dismissNotification("bg3-order-difference");
 
     if (!silent) {
       api.sendNotification({
@@ -572,12 +570,12 @@ export async function exportToGame(
   api: types.IExtensionApi,
   silent: boolean = false,
 ): Promise<void> {
-  const bg3ProfileId = await getActivePlayerProfile(api);
-  const settingsPath: string = path.join(profilesPath(), bg3ProfileId, "modsettings.lsx");
+  const settingsPath = await gameSettingsPath(api);
 
   logDebug(`exportToGame ${settingsPath}`);
 
   await exportTo(api, settingsPath, silent);
+  api.dismissNotification("bg3-order-difference");
 }
 
 export async function deepRefresh(api: types.IExtensionApi): Promise<boolean | void> {
@@ -595,8 +593,7 @@ export async function deepRefresh(api: types.IExtensionApi): Promise<boolean | v
 }
 
 async function readModSettings(api: types.IExtensionApi): Promise<IModSettings> {
-  const bg3ProfileId = await getActivePlayerProfile(api);
-  const settingsPath: string = path.join(profilesPath(), bg3ProfileId, "modsettings.lsx");
+  const settingsPath = await gameSettingsPath(api);
   const dat = await fs.readFileAsync(settingsPath, { encoding: "utf8" });
   logDebug("readModSettings", dat);
   return parseStringPromise(dat);
@@ -625,7 +622,7 @@ async function writeModSettings(
 
 export async function validate(api: types.IExtensionApi, current: types.LoadOrder) {
   const id = "bg3-package-compatibility";
-  if (!isNativeGame(getGamePath(api))) return undefined;
+  if (!isNativeGame(getGamePath(api))) { api.dismissNotification(id); return undefined; }
   const warnings = [...new Set<string>(current.filter((entry) => entry.enabled)
     .flatMap((entry) => entry.data?.packageWarnings ?? []))];
   if (!warnings.length) api.dismissNotification(id);
@@ -692,7 +689,7 @@ async function readPAKs(api: types.IExtensionApi): Promise<PackageModule[]> {
   } catch (err) {
     const allowReport = !["EPERM"].includes(err.code);
     api.showErrorNotification("Failed to read deployment manifest", err, { allowReport });
-    return [];
+    throw err;
   }
   api.sendNotification({
     type: "activity",
@@ -761,7 +758,7 @@ async function readPAKs(api: types.IExtensionApi): Promise<PackageModule[]> {
   return res.filter((iter): iter is ICacheEntry => iter !== undefined).flatMap((pak) => {
     const modules = pak.modules ?? [pak.info];
     return modules.map((info) => ({
-      ...pak, info: { ...info, packageWarnings: pak.warnings }, entryId: modules.length === 1 ? pak.fileName : pak.fileName + "::" + info.uuid.toLowerCase(),
+      ...pak, info: { ...info, packageWarnings: pak.warnings }, entryId: info.uuid ? pak.fileName + "::" + info.uuid.toLowerCase() : pak.fileName,
     }));
   });
 }
@@ -774,16 +771,13 @@ async function readPAKList(api: types.IExtensionApi) {
     );
   } catch (err) {
     if (err.code === "ENOENT") {
-      try {
-        await fs.ensureDirWritableAsync(modsPath(), () => Promise.resolve());
-      } catch (err) {
-        // nop
-      }
+      await fs.ensureDirWritableAsync(modsPath(), () => Promise.resolve());
     } else {
       api.showErrorNotification("Failed to read mods directory", err, {
         id: "bg3-failed-read-mods",
         message: modsPath(),
       });
+      throw err;
     }
     paks = [];
   }

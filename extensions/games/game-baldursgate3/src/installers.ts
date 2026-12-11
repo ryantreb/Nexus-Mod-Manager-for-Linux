@@ -82,7 +82,7 @@ export async function installBG3SE(files: string[]): Promise<types.IInstallResul
   files = files.filter((f) => path.extname(f) !== "" && !f.endsWith(path.sep));
 
   // Filter only dll files.
-  files = files.filter((f) => path.extname(f) === ".dll");
+  files = files.filter((f) => path.extname(f).toLowerCase() === ".dll");
 
   const instructions: types.IInstruction[] = files.reduce(
     (accum: types.IInstruction[], filePath: string) => {

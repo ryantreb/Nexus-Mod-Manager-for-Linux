@@ -15,7 +15,13 @@ it("pairs the engine and extender from the same launch and reports only observed
     expect(report).toContain("4.73");
     expect(report).toContain("Error while dispatching");
     expect(report).not.toContain("ExampleLibrary");
+    await writeFile(path.join(root,"network.2026-12-07T20-56-12-123456.log"),"");
+    expect(await diagnoseLaunch(root,ext)).toContain("No matching");
     await writeFile(path.join(root,"network.2026-12-08T20-56-01-123456.log"),"");
     expect(await diagnoseLaunch(root,ext)).toContain("No matching");
+    await writeFile(path.join(ext,"bg3le-20261209-205600-24.log"),"lua: SandboxStartup.lua failed: example");
+    const unpaired = await diagnoseLaunch(root, ext);
+    expect(unpaired).toContain("no matching engine log");
+    expect(unpaired).toContain("SandboxStartup.lua failed");
   } finally { await rm(root, { recursive:true, force:true }); }
 });

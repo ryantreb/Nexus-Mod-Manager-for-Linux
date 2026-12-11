@@ -368,7 +368,7 @@ async function purgeModsImpl(
           if (!purgeCanceled) {
             api.store.dispatch(setDeploymentPurged(gameId, true));
           }
-          await api.emitAndAwait("did-purge", profile.id);
+          await api.emitAndAwait("did-purge", profile.id, purgeCanceled ? [] : modTypes.map((typeId) => modPaths[typeId]));
         }
       }
     }, true);
@@ -475,15 +475,15 @@ export function purgeModsInPath(
             Array.isArray(remaining) ? remaining : undefined,
           );
         } catch (err: unknown) {
+          purgeSucceeded = false;
           if (!(err instanceof ProcessCanceled)) {
-            purgeSucceeded = false;
             throw err;
           }
         } finally {
           onProgress(75, "Post purge events");
           await activator.postPurge();
           if (purgeSucceeded) {
-            await api.emitAndAwait("did-purge", profile.id);
+            await api.emitAndAwait("did-purge", profile.id, [modPath]);
           }
         }
       }, true)

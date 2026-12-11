@@ -631,7 +631,7 @@ export class GameModeManager {
         }));
       }
       const game = this.mKnownGames.find((candidate) => candidate.id === gameId);
-      if (game?.details?.steamRuntimeExecutable && !discovery.pathSetManually) {
+      if (game?.details?.steamRuntimeExecutable) {
         const executable = game.executable(discovery.path);
         if (executable !== discovery.executable) {
           this.mStore.dispatch(addDiscoveredGame(gameId, { path: discovery.path, store: discovery.store, executable }));

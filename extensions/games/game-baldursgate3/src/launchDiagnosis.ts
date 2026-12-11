@@ -16,19 +16,27 @@ function startTime(name: string) {
 }
 
 export async function diagnoseLaunch(engineDir: string, extenderDir: string) {
-  const engine = (await names(engineDir)).filter((name) => /^network\..*\.log$/.test(name)).sort().pop();
-  if (!engine) return "No BG3 engine session log was found.";
-  const start = startTime(engine);
-  const extender = (await names(extenderDir)).filter((name) => /^bg3le-.*\.log$/.test(name))
+  const engines = (await names(engineDir)).filter((name) => /^network\..*\.log$/.test(name) && Number.isFinite(startTime(name))).sort();
+  let engine = engines[engines.length - 1];
+  const extenders = (await names(extenderDir)).filter((name) => /^bg3le-.*\.log$/.test(name) && Number.isFinite(startTime(name))).sort();
+  if (!engine && !extenders.length) return "No BG3 engine or Linux extender session log was found.";
+  const newestExtender = extenders[extenders.length - 1];
+  if (engine && newestExtender && startTime(newestExtender) - startTime(engine) > 60_000) engine = undefined;
+  const start = engine ? startTime(engine) : undefined;
+  const extender = !engine ? extenders[extenders.length - 1] : extenders
     .map((name) => ({name, distance: Math.abs(startTime(name) - start)}))
-    .filter((entry) => entry.distance <= 60_000).sort((a,b) => a.distance - b.distance)[0]?.name;
+    .filter(({name, distance}) => distance <= 60_000 && engines.slice(0, -1).every((older) =>
+      Math.abs(startTime(older) - startTime(name)) > distance))
+    .sort((a,b) => a.distance - b.distance)[0]?.name;
   const lines = (file: string) => createInterface({ input: createReadStream(file), crlfDelay: Infinity });
   let stage: string | undefined;
-  for await (const line of lines(path.join(engineDir, engine))) {
-    const match = /CLIENT STATE SWAP.*\bto:\s*([\w]+)/.exec(line);
-    if (match) stage = match[1];
+  if (engine) {
+    for await (const line of lines(path.join(engineDir, engine))) {
+      const match = /CLIENT STATE SWAP.*\bto:\s*([\w]+)/.exec(line);
+      if (match) stage = match[1];
+    }
   }
-  const details = [engine, "Last recorded client stage: " + (stage ?? "unknown")];
+  const details = [engine ?? "Latest extender session has no matching engine log.", "Last recorded client stage: " + (stage ?? "unknown")];
   if (extender) {
     details.push(extender);
     const errors = new Set<string>();
@@ -36,8 +44,8 @@ export async function diagnoseLaunch(engineDir: string, extenderDir: string) {
     for await (const line of lines(path.join(extenderDir, extender))) {
       const version = /Game version v([\d.]+).*layouts were established against v([\d.]+)/i.exec(line);
       if (version && version[1] !== version[2]) versions = `Game build ${version[1]}; extender layouts ${version[2]}.`;
-      if (errors.size < 12 && /lua:.*(?:Error while|Callback failed|attempt to .* nil value|property does not exist)/i.test(line)) {
-        errors.add(line.slice(line.indexOf("lua:") + 4).trim().slice(0, 400));
+      if (errors.size < 12 && /(?:lua error:|lua:.*(?:Error while|failed:|Callback failed|attempt to .* nil value|property does not exist))/i.test(line)) {
+        errors.add(line.replace(/^.*?lua(?: error)?:\s*/i, "").slice(0, 400));
       }
     }
     if (versions) details.push(versions);
