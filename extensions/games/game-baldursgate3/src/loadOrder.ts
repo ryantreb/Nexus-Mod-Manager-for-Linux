@@ -547,7 +547,10 @@ export async function exportToFile(api: types.IExtensionApi): Promise<boolean | 
       filters: [{ name: "BG3 Load Order", extensions: ["lsx"] }],
     };
 
-    selectedPath = await api.saveFile(options);
+    selectedPath = await api.saveFile(options).catch((error) => {
+      api.showErrorNotification("Could not choose a load order destination", error);
+      throw error;
+    });
   } else {
     const options: types.IOpenOptions = {
       title: api.translate("Please choose a BG3 .lsx file to export to"),
@@ -570,7 +573,10 @@ export async function exportToGame(
   api: types.IExtensionApi,
   silent: boolean = false,
 ): Promise<void> {
-  const settingsPath = await gameSettingsPath(api);
+  const settingsPath = await gameSettingsPath(api).catch((error) => {
+    api.showErrorNotification("Could not locate the BG3 player profile", error);
+    throw error;
+  });
 
   logDebug(`exportToGame ${settingsPath}`);
 
