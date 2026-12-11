@@ -7,11 +7,12 @@ import { LRUCache } from "lru-cache";
 import { GAME_ID } from "./common";
 import { listPackage } from "./divineWrapper";
 import { IPakInfo } from "./types";
-import { extractPakInfoImpl, logDebug } from "./util";
+import { extractPackageModules } from "./util";
 
 export interface ICacheEntry {
   lastModified: number;
   info: IPakInfo;
+  modules?: IPakInfo[];
   fileName: string;
   packageList: string[];
   isListed: boolean;
@@ -66,14 +67,15 @@ export default class PakInfoCache {
 
     const cacheEntry = await this.mCache.get(id);
     const packageNotListed = (cacheEntry?.packageList || []).length === 0;
-    if (!cacheEntry || hasChanged(cacheEntry) || packageNotListed) {
+    if (!cacheEntry?.modules || hasChanged(cacheEntry) || packageNotListed) {
       const packageList = await listPackage(api, filePath);
       const isListed = this.isLOListed(api, filePath, packageList);
-      const info = await extractPakInfoImpl(api, filePath, mod, isListed);
+      const modules = await extractPackageModules(api, filePath, isListed);
       this.mCache.set(id, {
         fileName: path.basename(filePath),
         lastModified: ctime,
-        info,
+        info: modules[0],
+        modules,
         packageList,
         mod,
         isListed,

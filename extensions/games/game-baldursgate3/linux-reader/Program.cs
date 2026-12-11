@@ -16,6 +16,7 @@ try
     if (args[1] == "probe") return 0;
     dynamic reader = Activator.CreateInstance(type)!;
     using IDisposable package = reader.Read(args[2], false);
+    int moduleIndex = 0;
     foreach (dynamic entry in ((dynamic)package).Files)
     {
         if (entry.IsDeletion()) continue;
@@ -26,11 +27,10 @@ try
         }
         else if (Path.GetFileName(name).Equals("meta.lsx", StringComparison.OrdinalIgnoreCase))
         {
-            // Vortex only consumes the first module metadata file. Keep its output path local.
+            var directory = Directory.CreateDirectory(Path.Combine(args[3], (moduleIndex++).ToString()));
             using Stream input = entry.CreateContentReader();
-            using var output = File.Create(Path.Combine(args[3], "meta.lsx"));
+            using var output = File.Create(Path.Combine(directory.FullName, "meta.lsx"));
             input.CopyTo(output);
-            break;
         }
     }
     return 0;

@@ -373,13 +373,7 @@ export function getLatestLSLibMod(api: types.IExtensionApi) {
   return lsLib;
 }
 
-export async function extractPakInfoImpl(
-  api: types.IExtensionApi,
-  pakPath: string,
-  mod: types.IMod,
-  isListed: boolean,
-): Promise<IPakInfo> {
-  const meta = await extractMeta(api, pakPath, mod);
+function moduleInfoFromMeta(meta: IModSettings | undefined, pakPath: string, isListed: boolean): IPakInfo {
   const config = findNode(meta?.save?.region, "Config");
   const configRoot = findNode(config?.node, "root");
   const moduleInfo = findNode(configRoot?.children?.[0]?.node, "ModuleInfo");
@@ -396,67 +390,35 @@ export async function extractPakInfoImpl(
     md5: attr("MD5", () => ""),
     name: attr("Name", () => genName),
     type: attr("Type", () => "Adventure"),
-    uuid: attr("UUID", () => require("uuid").v4()),
+    uuid: attr("UUID", () => undefined),
     version: attr("Version64", () => "1"),
     publishHandle: attr("PublishHandle", () => "0"),
     isListed: isListed,
   };
 }
 
-export async function extractMeta(
-  api: types.IExtensionApi,
-  pakPath: string,
-  mod: types.IMod,
-): Promise<IModSettings> {
+export async function extractPackageModules(api: types.IExtensionApi, pakPath: string, isListed: boolean): Promise<IPakInfo[]> {
+  if (isListed) return [moduleInfoFromMeta(undefined, pakPath, true)];
   const metaPath = path.join(util.getVortexPath("temp"), "lsmeta", shortid());
   await fs.ensureDirAsync(metaPath);
   try {
     await extractPak(api, pakPath, metaPath, "*/meta.lsx");
-    // the meta.lsx may be in a subdirectory. There is probably a pattern here
-    // but we'll just use it from wherever
-    let metaLSXPath: string = path.join(metaPath, "meta.lsx");
+    const files: string[] = [];
     await walk(metaPath, (entries) => {
-      const temp = entries.find((e) => path.basename(e.filePath).toLowerCase() === "meta.lsx");
-      if (temp !== undefined) {
-        metaLSXPath = temp.filePath;
+      for (const entry of entries) {
+        if (path.basename(entry.filePath).toLowerCase() === "meta.lsx") files.push(entry.filePath);
       }
     });
-    const dat = await fs.readFileAsync(metaLSXPath);
-    const meta = await parseStringPromise(dat);
-    await fs.removeAsync(metaPath);
-    return meta;
-  } catch (err) {
-    await fs.removeAsync(metaPath);
-    if (err.code === "ENOENT") {
-      return Promise.resolve(undefined);
-    } else if (err.message.includes("Column") && err.message.includes("Line")) {
-      // an error message specifying column and row indicate a problem parsing the xml file
-      api.sendNotification({
-        type: "warning",
-        message: 'The meta.lsx file in "{{modName}}" is invalid, please report this to the author',
-        actions: [
-          {
-            title: "More",
-            action: () => {
-              api.showDialog(
-                "error",
-                "Invalid meta.lsx file",
-                {
-                  message: err.message,
-                },
-                [{ label: "Close" }],
-              );
-            },
-          },
-        ],
-        replace: {
-          modName: util.renderModName(mod),
-        },
-      });
-      return Promise.resolve(undefined);
-    } else {
-      throw err;
+    const modules = new Map<string, IPakInfo>();
+    for (const file of files.sort()) {
+      const data = await parseStringPromise(await fs.readFileAsync(file));
+      const info = moduleInfoFromMeta(data, pakPath, false);
+      if (info.uuid) modules.set(info.uuid.toLowerCase(), info);
     }
+    if (!modules.size) throw new Error(`No valid module UUID in ${path.basename(pakPath)}`);
+    return Array.from(modules.values());
+  } finally {
+    await fs.removeAsync(metaPath);
   }
 }
 

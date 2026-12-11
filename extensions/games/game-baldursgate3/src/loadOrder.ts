@@ -118,7 +118,7 @@ export async function deserialize(context: types.IExtensionContext): Promise<typ
     logDebug("deserialize loadOrder=", loadOrder);
 
     // Map of pak file name to its cache entry
-    const paksByFileName = new Map(paks.map((pak): [string, ICacheEntry] => [pak.fileName, pak]));
+    const paksById = new Map(paks.map((pak) => [pak.entryId, pak]));
 
     // A pak's cache entry can hold a stale mod link (the cache never clears a
     //  link on a manifest miss), so only treat it as managed when the mod is
@@ -131,18 +131,17 @@ export async function deserialize(context: types.IExtensionContext): Promise<typ
     // filter out any pak files that no longer exist and re-link entries that
     //  lost their mod association (e.g. serialized while the deployment
     //  manifest was unavailable)
-    const filteredLoadOrder: types.LoadOrder = loadOrder
-      .filter((entry) => paksByFileName.has(entry.id))
-      .map((entry) => {
-        const modId = managedModId(paksByFileName.get(entry.id));
-        return entry.modId === undefined && modId !== undefined ? { ...entry, modId } : entry;
-      });
+    const filteredLoadOrder: types.LoadOrder = loadOrder.flatMap((entry) => {
+      const pak = paksById.get(entry.id) ?? paks.find((candidate) =>
+        candidate.fileName === entry.id && candidate.info.uuid?.toLowerCase() === entry.data?.uuid?.toLowerCase());
+      return pak ? [{ ...entry, id: pak.entryId, data: pak.info, modId: managedModId(pak) ?? entry.modId }] : [];
+    });
 
     logDebug("deserialize filteredLoadOrder=", filteredLoadOrder);
 
     // get any pak files that aren't in the filteredLoadOrder
     const loEntryIds = new Set(filteredLoadOrder.map((entry) => entry.id));
-    const addedMods = paks.filter((pak) => !loEntryIds.has(pak.fileName));
+    const addedMods = paks.filter((pak) => !loEntryIds.has(pak.entryId));
 
     logDebug("deserialize addedMods=", addedMods);
 
@@ -155,7 +154,7 @@ export async function deserialize(context: types.IExtensionContext): Promise<typ
     // Add any newly added mods to the bottom of the loadOrder.
     addedMods.forEach((pak) => {
       filteredLoadOrder.push({
-        id: pak.fileName,
+        id: pak.entryId,
         modId: managedModId(pak),
         enabled: true, // not using load order for enabling/disabling
         name: pak.info?.name || path.basename(pak.fileName, ".pak"),
@@ -399,7 +398,7 @@ export async function processLsxFile(api: types.IExtensionApi, lsxPath: string) 
       // if the pak is found, then we add a load order entry. if it isn't, then its prob been deleted in vortex and lsx has an extra entry
       if (pak !== undefined) {
         acc.push({
-          id: pak.fileName,
+          id: pak.entryId,
           modId: pak?.mod?.id,
           enabled: true,
           name: pak.info?.name || path.basename(pak.fileName, ".pak"),
@@ -416,7 +415,7 @@ export async function processLsxFile(api: types.IExtensionApi, lsxPath: string) 
     // Add any newly added mods to the bottom of the loadOrder.
     missing.forEach((pak) => {
       newLoadOrder.push({
-        id: pak.fileName,
+        id: pak.entryId,
         modId: pak?.mod?.id,
         enabled: true,
         name: pak.info?.name || path.basename(pak.fileName, ".pak"),
@@ -697,7 +696,9 @@ export async function validate(prev: types.LoadOrder, current: types.LoadOrder):
   return undefined;
 }
 
-async function readPAKs(api: types.IExtensionApi): Promise<Array<ICacheEntry>> {
+type PackageModule = ICacheEntry & { entryId: string };
+
+async function readPAKs(api: types.IExtensionApi): Promise<PackageModule[]> {
   const state = api.getState();
   const paks = await readPAKList(api);
   if (paks.length === 0) return [];
@@ -803,7 +804,12 @@ async function readPAKs(api: types.IExtensionApi): Promise<Array<ICacheEntry>> {
   );
   api.dismissNotification("bg3-reading-paks-activity");
 
-  return res.filter((iter): iter is ICacheEntry => iter !== undefined);
+  return res.filter((iter): iter is ICacheEntry => iter !== undefined).flatMap((pak) => {
+    const modules = pak.modules ?? [pak.info];
+    return modules.map((info) => ({
+      ...pak, info, entryId: modules.length === 1 ? pak.fileName : pak.fileName + "::" + info.uuid.toLowerCase(),
+    }));
+  });
 }
 
 async function readPAKList(api: types.IExtensionApi) {
