@@ -1,3 +1,4 @@
+import { reportPurge } from "./purgeReport";
 import { checkLinuxSetup, showLaunchDiagnosis } from "./linuxDiagnostics";
 import * as path from "path";
 
@@ -499,7 +500,7 @@ function main(context: types.IExtensionContext) {
     isBG3,
   );
 
-  const checkSetup = () => checkLinuxSetup(context.api).catch((error) =>
+  const checkSetup = () => Promise.all([checkLinuxSetup(context.api), reportPurge(context.api, false)]).catch((error) =>
     context.api.showErrorNotification("Could not check Linux mod setup", error, { allowReport: false }));
   context.registerAction("fb-load-order-icons", 195, "inspect", {}, "Check Linux Mod Setup",
     () => { void checkSetup(); }, () => isBG3() && isNativeGame(discoveredPath()));
@@ -511,6 +512,11 @@ function main(context: types.IExtensionContext) {
   context.registerSettings("Mods", Settings, undefined, isBG3, 150);
 
   context.once(() => {
+    context.api.onAsync("did-purge", async (profileId: string) => {
+      if (selectors.profileById(context.api.getState(), profileId)?.gameId === GAME_ID) {
+        await reportPurge(context.api, true);
+      }
+    });
     context.api.onAsync("check-mod-deployment", async (gameId: string, modIds: string[]) => {
       const state = context.api.getState();
       if (gameId !== GAME_ID || !isNativeGame(discoveredPath())) return;
