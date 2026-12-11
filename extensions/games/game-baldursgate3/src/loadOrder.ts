@@ -701,7 +701,9 @@ type PackageModule = ICacheEntry & { entryId: string };
 async function readPAKs(api: types.IExtensionApi): Promise<PackageModule[]> {
   const state = api.getState();
   const paks = await readPAKList(api);
-  if (paks.length === 0) return [];
+  const cache = PakInfoCache.getInstance(api);
+  await cache.retainPackages(paks);
+  if (paks.length === 0) { await cache.save(); return []; }
   const lsLib = getLatestLSLibMod(api);
   if (lsLib === undefined) {
     if (process.platform !== "linux") return [];
@@ -745,7 +747,6 @@ async function readPAKs(api: types.IExtensionApi): Promise<PackageModule[]> {
     id: "bg3-reading-paks-activity",
     message: "Reading PAK files. This might take a while...",
   });
-  const cache: PakInfoCache = PakInfoCache.getInstance(api);
   const res = await Promise.all(
     paks.map(async (fileName, idx) => {
       return util.withErrorContext("reading pak", fileName, () => {
@@ -804,6 +805,7 @@ async function readPAKs(api: types.IExtensionApi): Promise<PackageModule[]> {
   );
   api.dismissNotification("bg3-reading-paks-activity");
 
+  await cache.save();
   return res.filter((iter): iter is ICacheEntry => iter !== undefined).flatMap((pak) => {
     const modules = pak.modules ?? [pak.info];
     return modules.map((info) => ({

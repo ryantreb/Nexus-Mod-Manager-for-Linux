@@ -2,7 +2,6 @@
 import * as path from "path";
 
 import { fs, log, selectors, types, util } from "@nexusmods/vortex-api";
-import { LRUCache } from "lru-cache";
 
 import { GAME_ID } from "./common";
 import { listPackage } from "./divineWrapper";
@@ -19,25 +18,37 @@ export interface ICacheEntry {
   mod?: types.IMod;
 }
 
-type IPakMap = LRUCache<string, ICacheEntry>;
+function profileCachePath(api: types.IExtensionApi) {
+  const state = api.getState();
+  const profile = selectors.lastActiveProfileForGame(state, GAME_ID);
+  const staging = selectors.installPathForGame(state, GAME_ID);
+  return staging && profile ? path.join(path.dirname(staging), "cache", profile + ".json") : undefined;
+}
 export default class PakInfoCache {
   private static instance: PakInfoCache = null;
   public static getInstance(api: types.IExtensionApi): PakInfoCache {
-    if (!PakInfoCache.instance) {
+    if (!PakInfoCache.instance || PakInfoCache.instance.cachePath !== profileCachePath(api)) {
       PakInfoCache.instance = new PakInfoCache(api);
     }
 
     return PakInfoCache.instance;
   }
 
-  private mCache: IPakMap;
-  private mApi: types.IExtensionApi;
+  private readonly mCache = new Map<string, ICacheEntry>();
+  private readonly cachePath: string | undefined;
+  private readonly loaded: Promise<void>;
 
   constructor(api: types.IExtensionApi) {
-    // 700 should be enough for everyone I hope.
-    this.mApi = api;
-    this.mCache = new LRUCache<string, ICacheEntry>({ max: 700 });
-    this.load(api);
+    this.cachePath = profileCachePath(api);
+    this.loaded = this.load();
+  }
+
+  public async retainPackages(names: string[]) {
+    await this.loaded;
+    const current = new Set(names.map((name) => this.fileId(name)));
+    for (const key of this.mCache.keys()) {
+      if (!current.has(key)) this.mCache.delete(key);
+    }
   }
 
   public async getCacheEntry(
@@ -45,6 +56,7 @@ export default class PakInfoCache {
     filePath: string,
     mod?: types.IMod,
   ): Promise<ICacheEntry | undefined> {
+    await this.loaded;
     const id = this.fileId(filePath);
     // Pak files can vanish between readPAKs listing them and this stat call
     // (mod updates, user deletions, antivirus). Treat that as "no entry"
@@ -54,20 +66,15 @@ export default class PakInfoCache {
       stat = await fs.statAsync(filePath);
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+        this.mCache.delete(id);
         return undefined;
       }
       throw err;
     }
     const ctime = stat.ctimeMs;
-    const hasChanged = (entry: ICacheEntry) => {
-      return !!mod && !!entry.mod
-        ? mod.attributes?.fileId !== entry.mod.attributes?.fileId
-        : ctime !== entry?.lastModified;
-    };
-
-    const cacheEntry = await this.mCache.get(id);
-    const packageNotListed = (cacheEntry?.packageList || []).length === 0;
-    if (!cacheEntry?.modules || hasChanged(cacheEntry) || packageNotListed) {
+    const cacheEntry = this.mCache.get(id);
+    if (!cacheEntry?.modules || ctime !== cacheEntry.lastModified ||
+        (mod && cacheEntry.mod?.attributes?.fileId !== mod.attributes?.fileId)) {
       const packageList = await listPackage(api, filePath);
       const isListed = this.isLOListed(api, filePath, packageList);
       const modules = await extractPackageModules(api, filePath, isListed);
@@ -91,20 +98,16 @@ export default class PakInfoCache {
     return this.mCache.get(id);
   }
 
-  public reset() {
-    this.mCache = new LRUCache<string, ICacheEntry>({ max: 700 });
-    this.save();
+  public async reset() {
+    await this.loaded;
+    this.mCache.clear();
+    await this.save();
   }
 
   public async save() {
-    if (!this.mCache) {
-      // Nothing to save.
-      return;
-    }
-    const state = this.mApi.getState();
-    const profileId = selectors.lastActiveProfileForGame(state, GAME_ID);
-    const staging = selectors.installPathForGame(state, GAME_ID);
-    const cachePath = path.join(path.dirname(staging), "cache", profileId + ".json");
+    await this.loaded;
+    const cachePath = this.cachePath;
+    if (!cachePath) return;
     try {
       await fs.ensureDirWritableAsync(path.dirname(cachePath));
       // Convert cache entries to array for serialization
@@ -116,19 +119,17 @@ export default class PakInfoCache {
     }
   }
 
-  private async load(api: types.IExtensionApi): Promise<void> {
-    const state = api.getState();
-    const profileId = selectors.lastActiveProfileForGame(state, GAME_ID);
-    const staging = selectors.installPathForGame(state, GAME_ID);
-    const cachePath = path.join(path.dirname(staging), "cache", profileId + ".json");
+  private async load(): Promise<void> {
+    const cachePath = this.cachePath;
+    if (!cachePath) return;
     try {
       await fs.ensureDirWritableAsync(path.dirname(cachePath));
       const data = await fs.readFileAsync(cachePath, { encoding: "utf8" });
       const cacheData = JSON.parse(data);
       // Restore cache entries from array
       if (Array.isArray(cacheData)) {
-        for (const [key, value] of cacheData) {
-          this.mCache.set(key, value);
+        for (const [, value] of cacheData) {
+          if (value?.fileName) this.mCache.set(this.fileId(value.fileName), value);
         }
       }
     } catch (err) {
@@ -161,6 +162,6 @@ export default class PakInfoCache {
   }
 
   private fileId(filePath: string): string {
-    return path.basename(filePath).toUpperCase();
+    return process.platform === "win32" ? path.basename(filePath).toUpperCase() : path.basename(filePath);
   }
 }
