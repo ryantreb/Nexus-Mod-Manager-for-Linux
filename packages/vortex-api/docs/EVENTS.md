@@ -48,6 +48,7 @@ Register event handlers inside `context.once()` to ensure all extensions are loa
 
 | Event                | Args                                                        | Description                            |
 | -------------------- | ----------------------------------------------------------- | -------------------------------------- |
+| `check-mod-deployment` | `(gameId: string, modIds: string[])` | Full or single-mod activation. A listener can return `{ cancelDeployment: string }` to stop before activation. |
 | `will-deploy`        | `(profileId: string, deployment?: IDeploymentManifest)`     | Async. Before deployment begins        |
 | `did-deploy`         | `(profileId: string, deployment?: IDeploymentManifest)`     | Async. After deployment completes      |
 | `will-purge`         | `(profileId: string, lastDeployment?: IDeploymentManifest)` | Async. Before purge (un-deploy) begins |

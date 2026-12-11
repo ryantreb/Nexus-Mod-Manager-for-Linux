@@ -630,6 +630,13 @@ export class GameModeManager {
           ...discovery, steamForcedProton: !!entry.forcedProton,
         }));
       }
+      const game = this.mKnownGames.find((candidate) => candidate.id === gameId);
+      if (game?.details?.steamRuntimeExecutable && !discovery.pathSetManually) {
+        const executable = game.executable(discovery.path);
+        if (executable !== discovery.executable) {
+          this.mStore.dispatch(addDiscoveredGame(gameId, { path: discovery.path, store: discovery.store, executable }));
+        }
+      }
       if (entry.prefixState !== "missing") continue;
 
       const id = `steam-prefix-${gameId}`;

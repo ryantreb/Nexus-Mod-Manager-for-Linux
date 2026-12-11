@@ -71,7 +71,7 @@ export async function fileExists(filePath: string): Promise<boolean> {
 
 export async function globalProfilePath(api: types.IExtensionApi) {
   const bg3ProfileId = await getActivePlayerProfile(api);
-  return path.join(profilesPath(), bg3ProfileId);
+  return path.join(bg3ProfileId === "global" && process.platform !== "linux" ? documentsPath() : profilesPath(), bg3ProfileId);
 }
 
 export function getPlayerProfiles() {

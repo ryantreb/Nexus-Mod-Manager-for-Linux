@@ -707,14 +707,23 @@ async function readPAKs(api: types.IExtensionApi): Promise<PackageModule[]> {
   const lsLib = getLatestLSLibMod(api);
   if (lsLib === undefined) {
     if (process.platform !== "linux") return [];
-    throw new Error("Install LSLib with the BG3 Re-install LSLib/Divine action to read your packages.");
+    const error = new Error("Install LSLib with the BG3 Re-install LSLib/Divine action to read your packages.");
+    api.showErrorNotification("Missing BG3 package reader library", error, { id: "bg3-reader", allowReport: false });
+    throw error;
   }
 
   // Pre-check: if divine.exe is missing on disk (corrupted install, AV
   // quarantine), bail with a single notification rather than fanning out one
   // failed call per pak through the retry-on-error concurrency limiter.
   const divineExePath = resolveToolPath(api, lsLib);
-  if (process.platform === "linux") await probeLinuxReader(divineExePath);
+  if (process.platform === "linux") {
+    try {
+      await probeLinuxReader(divineExePath);
+    } catch (error) {
+      api.showErrorNotification("BG3 package reader unavailable", error, { id: "bg3-reader", allowReport: false });
+      throw error;
+    }
+  }
   try {
     await fs.statAsync(divineExePath);
   } catch (err) {

@@ -189,6 +189,7 @@ declare module "../../types/IExtensionContext" {
     "will-remove-mods": (gameId: string, modIds: string[], options?: IRemoveModOptions) => void;
     "will-remove-mod": (gameId: string, modId: string, options?: IRemoveModOptions) => void;
     // every deployments map below is keyed by mod type id
+    "check-mod-deployment": (gameId: string, modIds: string[]) => void | { cancelDeployment: string };
     "will-purge": (profileId: string, deployments: Record<string, IDeployedFile[]>) => void;
     "did-purge": (profileId: string) => void;
     "did-deploy": (
@@ -867,12 +868,7 @@ function genUpdateModDeployment(installManager: InstallManager) {
               }
 
               progress(t("Running pre-deployment events"), 2);
-              const checks = await api.emitAndAwait("will-deploy", profile.id, lastDeployment, deployOptions);
-              for (const check of checks ?? []) {
-                if (check && typeof check.cancelDeployment === "string") {
-                  throw new ProcessCanceled(check.cancelDeployment);
-                }
-              }
+              await api.emitAndAwait("will-deploy", profile.id, lastDeployment, deployOptions);
 
               // need to update the profile so that if a will-deploy handler disables a mod, that
               // actually has an affect on this deployment
@@ -885,6 +881,7 @@ function genUpdateModDeployment(installManager: InstallManager) {
                 log("warn", "profile no longer found?", profileId);
               }
 
+              await checkModDeployment(api, gameId, Object.keys(profile.modState).filter((id) => profile.modState[id].enabled));
               progress(t("Checking for external changes"), 5);
               await dealWithExternalChanges(
                 api,
@@ -1298,6 +1295,13 @@ function onModsEnabled(api: IExtensionApi, deploymentTimer: Debouncer) {
   };
 }
 
+async function checkModDeployment(api: IExtensionApi, gameId: string, modIds: string[]) {
+  const results = await api.emitAndAwait("check-mod-deployment", gameId, modIds);
+  for (const result of results ?? []) {
+    if (result && result.cancelDeployment) throw new ProcessCanceled(result.cancelDeployment);
+  }
+}
+
 function onDeploySingleMod(api: IExtensionApi) {
   return async (gameId: string, modId: string, enable?: boolean) => {
     const state: IState = api.store.getState();
@@ -1361,6 +1365,7 @@ function onDeploySingleMod(api: IExtensionApi) {
             profile !== undefined
               ? await doSortMods(api, profile, state.persistent.mods[gameId], VortexModId(mod.id))
               : [];
+          await checkModDeployment(api, gameId, [modId]);
           await activateSingleMod({
             method: activator,
             game,

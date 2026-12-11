@@ -301,6 +301,7 @@ function main(context: types.IExtensionContext) {
     },
     details: {
       steamAppId: +STEAM_ID,
+      steamRuntimeExecutable: true,
       stopPatterns: STOP_PATTERNS.map(toWordExp),
       ignoreConflicts: IGNORE_PATTERNS,
       ignoreDeploy: IGNORE_PATTERNS,
@@ -341,8 +342,9 @@ function main(context: types.IExtensionContext) {
   );
 
   const nativeInstaller = (install: typeof installBG3SE) => async (files: string[], root: string) => {
-    await checkInjectorFiles(discoveredPath(), root, files);
-    return install(files);
+    const result = await install(files);
+    await checkInjectorFiles(discoveredPath(), root, result.instructions.filter((i) => i.type === "copy").map((i) => i.source));
+    return result;
   };
 
   context.registerInstaller("bg3-lslib-divine-tool", 15, testLSLib as any, installLSLib as any);
@@ -499,14 +501,13 @@ function main(context: types.IExtensionContext) {
   context.registerSettings("Mods", Settings, undefined, isBG3, 150);
 
   context.once(() => {
-    context.api.onAsync("will-deploy", async (profileId: string) => {
+    context.api.onAsync("check-mod-deployment", async (gameId: string, modIds: string[]) => {
       const state = context.api.getState();
-      const profile = selectors.profileById(state, profileId);
-      if (profile?.gameId !== GAME_ID || !isNativeGame(discoveredPath())) return;
+      if (gameId !== GAME_ID || !isNativeGame(discoveredPath())) return;
       const staging = selectors.installPathForGame(state, GAME_ID);
-      for (const [id, entry] of Object.entries(profile.modState ?? {})) {
+      for (const id of modIds) {
         const mod = state.persistent.mods[GAME_ID]?.[id];
-        if (entry.enabled && mod?.installationPath && [MOD_TYPE_BG3SE, "dinput"].includes(mod.type)) {
+        if (mod?.installationPath && [MOD_TYPE_BG3SE, "dinput", "enb"].includes(mod.type)) {
           try {
             await checkStagedInjector(discoveredPath(), path.join(staging, mod.installationPath));
           } catch (error) {

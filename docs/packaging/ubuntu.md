@@ -37,3 +37,5 @@ The BG3 extension reads packages with LSLib and the .NET 9 runtime. Install
 user-local .NET 9 installation also works when Vortex starts with
 `DOTNET_ROOT` pointing to the directory containing its `dotnet` executable.
 The **Re-install LSLib/Divine** action supplies the LSLib library.
+
+If apt cannot locate the runtime, follow the [Ubuntu .NET backports setup](../install-instructions/debian-based.md) and install `dotnet-runtime-9.0`. Verify that `dotnet --list-runtimes` includes `Microsoft.NETCore.App 9.0`.
