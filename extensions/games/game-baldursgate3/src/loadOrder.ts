@@ -1,3 +1,4 @@
+import { writeProfileFile } from "./profileFiles";
 import path from "path";
 
 import { actions, fs, log, selectors, types, util } from "@nexusmods/vortex-api";
@@ -37,7 +38,7 @@ export async function serialize(
   loadOrder: types.LoadOrder,
   profileId?: string,
 ): Promise<void> {
-  const props: IProps = genProps(context);
+  const props: IProps = genProps(context, profileId);
   if (props === undefined) {
     return Promise.reject(new util.ProcessCanceled("invalid props"));
   }
@@ -51,8 +52,7 @@ export async function serialize(
   logDebug("serialize loadOrder=", loadOrder);
 
   // Write the prefixed LO to file.
-  await fs.removeAsync(loFilePath).catch({ code: "ENOENT" }, () => Promise.resolve());
-  await fs.writeFileAsync(loFilePath, JSON.stringify(loadOrder), { encoding: "utf8" });
+  await writeProfileFile(loFilePath, JSON.stringify(loadOrder));
 
   // check the state for if we are keeping the game one in sync
   // if we are writing vortex's load order, then we will also write the games one
@@ -80,7 +80,7 @@ export async function deserialize(context: types.IExtensionContext): Promise<typ
 
   // create if necessary, but load the load order from file
   const loFilePath = await ensureLOFile(context);
-  const fileData = await fs.readFileAsync(loFilePath, { encoding: "utf8" });
+  const fileData = await fs.readFileAsync(loFilePath, { encoding: "utf8" }).catch({ code: "ENOENT" }, () => "[]");
 
   let loadOrder: types.ILoadOrderEntry[] = [];
 
@@ -105,7 +105,7 @@ export async function deserialize(context: types.IExtensionContext): Promise<typ
             {
               label: "Regenerate File",
               action: async () => {
-                await fs.removeAsync(loFilePath).catch({ code: "ENOENT" }, () => Promise.resolve());
+                await writeProfileFile(loFilePath, "[]");
                 loadOrder = [];
                 return resolve();
               },
@@ -593,8 +593,9 @@ async function exportTo(
   } catch (err) {
     api.showErrorNotification("Failed to write load order", err, {
       allowReport: false,
-      message: "Please run the game at least once and create a profile in-game",
+      message: filepath,
     });
+    throw err;
   }
 }
 
@@ -626,7 +627,7 @@ export async function exportToFile(api: types.IExtensionApi): Promise<boolean | 
   // if no path selected, then cancel probably pressed
   if (selectedPath === undefined) return;
 
-  exportTo(api, selectedPath);
+  return exportTo(api, selectedPath);
 }
 
 export async function exportToGame(
@@ -680,13 +681,8 @@ async function writeModSettings(
     ? new Builder({ renderOpts: { pretty: true, indent: "    " } })
     : new Builder();
   const xml = builder.buildObject(data);
-  try {
-    await fs.ensureDirWritableAsync(path.dirname(filepath));
-    await fs.writeFileAsync(filepath, xml);
-  } catch (err) {
-    api.showErrorNotification("Failed to write mod settings", err);
-    return;
-  }
+  await fs.ensureDirWritableAsync(path.dirname(filepath));
+  await writeProfileFile(filepath, xml);
 }
 
 export async function validate(prev: types.LoadOrder, current: types.LoadOrder): Promise<any> {
@@ -917,16 +913,7 @@ export async function ensureLOFile(
   }
 
   const targetPath = loadOrderFilePath(props.profile.id);
-  try {
-    try {
-      await fs.statAsync(targetPath);
-    } catch (err) {
-      await fs.writeFileAsync(targetPath, JSON.stringify([]), { encoding: "utf8" });
-    }
-  } catch (err) {
-    return Promise.reject(err);
-  }
-
+  await fs.ensureDirAsync(path.dirname(targetPath));
   return targetPath;
 }
 

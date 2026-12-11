@@ -435,7 +435,7 @@ function main(context: types.IExtensionContext) {
     {},
     "Export to Game",
     () => {
-      exportToGame(context.api);
+      void exportToGame(context.api).catch(() => {});
     },
     isBG3,
   );
@@ -446,7 +446,7 @@ function main(context: types.IExtensionContext) {
     {},
     "Export to File...",
     () => {
-      exportToFile(context.api);
+      void exportToFile(context.api).catch(() => {});
     },
     isBG3,
   );

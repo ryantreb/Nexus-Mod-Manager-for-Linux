@@ -1,3 +1,4 @@
+import { writeProfileFile } from "./profileFiles";
 /* eslint-disable */
 import * as path from "path";
 
@@ -442,12 +443,12 @@ export async function writeModSettings(
   const xml = builder.buildObject(data);
   try {
     await fs.ensureDirWritableAsync(path.dirname(settingsPath));
-    await fs.writeFileAsync(settingsPath, xml);
+    await writeProfileFile(settingsPath, xml);
   } catch (err) {
     storedLO = [];
     const allowReport = ["ENOENT", "EPERM"].includes(err.code);
     api.showErrorNotification("Failed to write mod settings", err, { allowReport });
-    return;
+    throw err;
   }
 }
 
