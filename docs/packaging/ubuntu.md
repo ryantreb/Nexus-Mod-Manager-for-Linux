@@ -42,12 +42,13 @@ If apt cannot locate the runtime, follow the [Ubuntu .NET backports setup](../in
 
 ### Verify the packaged BG3 extension
 
-After a production build, run the following command from the checkout with the
-extracted LSLib release available. The test compares the shipped renderer,
-extension and reader with the build outputs. It runs the packaged Electron
-runtime with a temporary profile, a two-module test PAK and a fixture Vortex
-host. It exercises installation, hardlink deployment, disabling one module,
-XML export and import, and reporting unmanaged packages after purge.
+Use the checkout that produced the package and an extracted LSLib release. The
+test needs `xvfb-run`, `xauth`, `zip` and `prlimit`. It checks the shipped
+renderer, extension and reader against the production outputs, then runs the
+packaged application on a virtual display with a disposable profile. Vortex
+installs the fixture ZIP, hardlinks its PAK, applies a module checkbox change,
+exports the XML, disables the mod and purges it. A second fixture checks the
+Linux diagnostics, import and ownership reporting.
 
 ```bash
 node scripts/test-bg3-ubuntu.cjs dist/vortex_2.11.0-4_amd64.deb /path/to/Tools/LSLib.dll
@@ -55,4 +56,5 @@ node scripts/test-bg3-ubuntu.cjs dist/vortex_2.11.0-4_amd64.deb /path/to/Tools/L
 
 The fixture PAK contains two copies of the test module in
 `extensions/games/game-baldursgate3/src/__fixtures__/pakSource`, with distinct
-UUIDs and names. LSLib 1.20.4 created the archive.
+UUIDs and names, and an empty stats file used by the compatibility check.
+LSLib 1.20.4 created the archive.

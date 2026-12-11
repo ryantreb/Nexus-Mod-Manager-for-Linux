@@ -413,7 +413,7 @@ function main(context: types.IExtensionContext) {
     deserializeLoadOrder: () => deserialize(context),
     serializeLoadOrder: (loadOrder, prev) => serialize(context, loadOrder),
     validate: (_previous, current) => validate(context.api, current),
-    toggleableEntries: false,
+    toggleableEntries: true,
     usageInstructions: (() => (
       <InfoPanelWrap
         api={context.api}
