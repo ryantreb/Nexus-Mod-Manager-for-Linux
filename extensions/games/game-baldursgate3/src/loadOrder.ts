@@ -349,7 +349,7 @@ export async function processLsxFile(api: types.IExtensionApi, lsxPath: string) 
     }
 
     const paks = await readPAKs(api);
-    const previous = state.persistent.loadOrder?.[profileId] ?? [];
+    const previous = util.getSafe(state, ["persistent", "loadOrder", profileId], []);
     const newLoadOrder = importModuleOrder(paks, uuidArray, previous);
     api.store.dispatch(actions.setFBLoadOrder(profileId, newLoadOrder));
 
