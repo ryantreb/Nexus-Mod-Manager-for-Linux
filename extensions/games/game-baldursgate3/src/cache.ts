@@ -1,3 +1,4 @@
+import { packageWarnings } from "./packageWarnings";
 /* eslint-disable */
 import * as path from "path";
 
@@ -14,6 +15,7 @@ export interface ICacheEntry {
   modules?: IPakInfo[];
   fileName: string;
   packageList: string[];
+  warnings?: string[];
   isListed: boolean;
   mod?: types.IMod;
 }
@@ -73,7 +75,7 @@ export default class PakInfoCache {
     }
     const ctime = stat.ctimeMs;
     const cacheEntry = this.mCache.get(id);
-    if (!cacheEntry?.modules || ctime !== cacheEntry.lastModified ||
+    if (!cacheEntry?.modules || !cacheEntry.warnings || ctime !== cacheEntry.lastModified ||
         (mod && cacheEntry.mod?.attributes?.fileId !== mod.attributes?.fileId)) {
       const packageList = await listPackage(api, filePath);
       const isListed = this.isLOListed(api, filePath, packageList);
@@ -84,6 +86,7 @@ export default class PakInfoCache {
         info: modules[0],
         modules,
         packageList,
+        warnings: packageWarnings(path.basename(filePath), packageList),
         mod,
         isListed,
       });

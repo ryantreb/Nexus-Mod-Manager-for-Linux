@@ -1,3 +1,4 @@
+import { isNativeGame } from "./linuxGame";
 import { compareModuleOrder, importModuleOrder, type PackageModule } from "./reconcile";
 import { writeProfileFile } from "./profileFiles";
 import path from "path";
@@ -17,6 +18,7 @@ import {
   findNode,
   forceRefresh,
   getActivePlayerProfile,
+  getGamePath,
   getDefaultModSettingsFormat,
   getPlayerProfiles,
   logDebug,
@@ -621,11 +623,21 @@ async function writeModSettings(
   await writeProfileFile(filepath, xml);
 }
 
-export async function validate(prev: types.LoadOrder, current: types.LoadOrder): Promise<any> {
-  // Nothing to validate really - the game does not read our load order file
-  //  and we don't want to apply any restrictions either, so we just
-  //  return.
-  return undefined;
+export async function validate(api: types.IExtensionApi, current: types.LoadOrder) {
+  const id = "bg3-package-compatibility";
+  if (!isNativeGame(getGamePath(api))) return undefined;
+  const warnings = [...new Set<string>(current.filter((entry) => entry.enabled)
+    .flatMap((entry) => entry.data?.packageWarnings ?? []))];
+  if (!warnings.length) api.dismissNotification(id);
+  else api.sendNotification({
+    id, type: "warning", title: "Check BG3 package compatibility",
+    message: "{{count}} package paths may need attention on native Linux.",
+    replace: { count: warnings.length },
+    actions: [{ title: "Show paths", action: () => api.showDialog("info", "Package compatibility",
+      { text: warnings.join("\n") }, [{ label: "Close" }]) }],
+  });
+  return undefined; // Warnings allow players to keep a working configuration.
+
 }
 
 
@@ -749,7 +761,7 @@ async function readPAKs(api: types.IExtensionApi): Promise<PackageModule[]> {
   return res.filter((iter): iter is ICacheEntry => iter !== undefined).flatMap((pak) => {
     const modules = pak.modules ?? [pak.info];
     return modules.map((info) => ({
-      ...pak, info, entryId: modules.length === 1 ? pak.fileName : pak.fileName + "::" + info.uuid.toLowerCase(),
+      ...pak, info: { ...info, packageWarnings: pak.warnings }, entryId: modules.length === 1 ? pak.fileName : pak.fileName + "::" + info.uuid.toLowerCase(),
     }));
   });
 }

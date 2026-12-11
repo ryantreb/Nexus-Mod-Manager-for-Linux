@@ -23,7 +23,7 @@ try
         string name = entry.Name.Replace('\\', '/');
         if (args[1] == "list-package")
         {
-            Console.WriteLine(name);
+            Console.WriteLine($"{name}\t{entry.Size()}");
         }
         else if (Path.GetFileName(name).Equals("meta.lsx", StringComparison.OrdinalIgnoreCase))
         {

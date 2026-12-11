@@ -410,7 +410,7 @@ function main(context: types.IExtensionContext) {
     gameId: GAME_ID,
     deserializeLoadOrder: () => deserialize(context),
     serializeLoadOrder: (loadOrder, prev) => serialize(context, loadOrder),
-    validate,
+    validate: (_previous, current) => validate(context.api, current),
     toggleableEntries: false,
     usageInstructions: (() => (
       <InfoPanelWrap
@@ -502,7 +502,7 @@ function main(context: types.IExtensionContext) {
   const checkSetup = () => checkLinuxSetup(context.api).catch((error) =>
     context.api.showErrorNotification("Could not check Linux mod setup", error, { allowReport: false }));
   context.registerAction("fb-load-order-icons", 195, "inspect", {}, "Check Linux Mod Setup",
-    checkSetup, () => isBG3() && isNativeGame(discoveredPath()));
+    () => { void checkSetup(); }, () => isBG3() && isNativeGame(discoveredPath()));
 
   context.registerSettings("Mods", Settings, undefined, isBG3, 150);
 
