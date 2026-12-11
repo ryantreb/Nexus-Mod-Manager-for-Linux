@@ -13,6 +13,7 @@ try
 {
     var assembly = AssemblyLoadContext.Default.LoadFromAssemblyPath(library);
     var type = assembly.GetType("LSLib.LS.PackageReader", throwOnError: true)!;
+    if (args[1] == "probe") return 0;
     dynamic reader = Activator.CreateInstance(type)!;
     using IDisposable package = reader.Read(args[2], false);
     foreach (dynamic entry in ((dynamic)package).Files)

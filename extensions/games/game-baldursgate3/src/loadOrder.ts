@@ -8,7 +8,7 @@ import { Builder, parseStringPromise, RenderOptions } from "xml2js";
 import PakInfoCache, { ICacheEntry } from "./cache";
 import { GAME_ID, LO_FILE_NAME, NOTIF_IMPORT_ACTIVITY } from "./common";
 import { DivineAborted, DivineExecMissing, DivinePakInvalid } from "./divineCore";
-import { resolveToolPath } from "./divineWrapper";
+import { probeLinuxReader, resolveToolPath } from "./divineWrapper";
 import { IModNode, IModSettings, IProps, IRootNode } from "./types";
 import {
   fileExists,
@@ -699,15 +699,19 @@ export async function validate(prev: types.LoadOrder, current: types.LoadOrder):
 
 async function readPAKs(api: types.IExtensionApi): Promise<Array<ICacheEntry>> {
   const state = api.getState();
+  const paks = await readPAKList(api);
+  if (paks.length === 0) return [];
   const lsLib = getLatestLSLibMod(api);
   if (lsLib === undefined) {
-    return [];
+    if (process.platform !== "linux") return [];
+    throw new Error("Install LSLib with the BG3 Re-install LSLib/Divine action to read your packages.");
   }
 
   // Pre-check: if divine.exe is missing on disk (corrupted install, AV
   // quarantine), bail with a single notification rather than fanning out one
   // failed call per pak through the retry-on-error concurrency limiter.
   const divineExePath = resolveToolPath(api, lsLib);
+  if (process.platform === "linux") await probeLinuxReader(divineExePath);
   try {
     await fs.statAsync(divineExePath);
   } catch (err) {
@@ -724,8 +728,6 @@ async function readPAKs(api: types.IExtensionApi): Promise<Array<ICacheEntry>> {
     }
     throw err;
   }
-
-  const paks = await readPAKList(api);
 
   // logDebug('paks', paks);
 

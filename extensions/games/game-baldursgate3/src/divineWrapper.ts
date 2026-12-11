@@ -52,6 +52,18 @@ export function resolveToolPath(api: types.IExtensionApi, lsLib = getLatestLSLib
   return path.join(stagingFolder, lsLib.installationPath, "tools", process.platform === "linux" ? "LSLib.dll" : "divine.exe");
 }
 
+const readerPath = () => path.join(__dirname, "linux-reader", "PakReader.dll");
+const dotnetPath = () => process.env.DOTNET_ROOT ? path.join(process.env.DOTNET_ROOT, "dotnet") : "dotnet";
+
+export async function probeLinuxReader(library: string) {
+  try {
+    await promisify(execFile)(dotnetPath(), [readerPath(), library, "probe"], { timeout: DEFAULT_TIMEOUT_MS });
+  } catch (error) {
+    throw new Error("BG3 package reader unavailable. Install the .NET 9 runtime, verify DOTNET_ROOT or PATH, " +
+      "and reinstall the BG3 extension and LSLib if their files are missing. " + (error.stderr || error.message));
+  }
+}
+
 async function runDivine(
   api: types.IExtensionApi,
   action: DivineAction,
@@ -67,10 +79,9 @@ async function runDivine(
       try {
         const exePath = resolveToolPath(api);
         if (process.platform === "linux") {
-          const dotnet = process.env.DOTNET_ROOT ? path.join(process.env.DOTNET_ROOT, "dotnet") : "dotnet";
-          const args = [path.join(__dirname, "linux-reader", "PakReader.dll"), exePath, action, divineOpts.source];
+          const args = [readerPath(), exePath, action, divineOpts.source];
           if (divineOpts.destination) args.push(divineOpts.destination);
-          const { stdout } = await promisify(execFile)(dotnet, args, {
+          const { stdout } = await promisify(execFile)(dotnetPath(), args, {
             signal, timeout: DEFAULT_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024,
           });
           return resolve({ stdout, returnCode: 0 });
@@ -102,7 +113,7 @@ export async function listPackage(api: types.IExtensionApi, pakPath: string): Pr
   try {
     res = await runDivine(api, "list-package", { source: pakPath, loglevel: "off" });
   } catch (error) {
-    if (error instanceof DivineAborted) {
+    if (process.platform === "linux" || error instanceof DivineAborted) {
       throw error;
     }
     logError(`listPackage caught error: `, { error });

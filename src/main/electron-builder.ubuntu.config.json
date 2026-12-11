@@ -15,6 +15,7 @@
     "packageName": "vortex",
     "artifactName": "vortex_${version}-${buildNumber}_${arch}.${ext}",
     "packageCategory": "games",
+    "recommends": ["dotnet-runtime-9.0"],
     "depends": [
       "desktop-file-utils",
       "libasound2t64",

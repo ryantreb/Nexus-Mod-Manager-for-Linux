@@ -31,3 +31,9 @@ To roll back, close Vortex and install the previous package with
 the matching profile backup if the newer build changed its data format. Keep
 the current profile copy until the older build reopens successfully.
 `sudo apt remove vortex` removes the application and its desktop entry.
+
+The BG3 extension reads packages with LSLib and the .NET 9 runtime. Install
+`dotnet-runtime-9.0` when available from your Ubuntu package sources. A
+user-local .NET 9 installation also works when Vortex starts with
+`DOTNET_ROOT` pointing to the directory containing its `dotnet` executable.
+The **Re-install LSLib/Divine** action supplies the LSLib library.
