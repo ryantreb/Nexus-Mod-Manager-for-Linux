@@ -1,3 +1,4 @@
+import { checkLinuxSetup } from "./linuxDiagnostics";
 import * as path from "path";
 
 import { fs, selectors, types, util } from "@nexusmods/vortex-api";
@@ -498,6 +499,11 @@ function main(context: types.IExtensionContext) {
     isBG3,
   );
 
+  const checkSetup = () => checkLinuxSetup(context.api).catch((error) =>
+    context.api.showErrorNotification("Could not check Linux mod setup", error, { allowReport: false }));
+  context.registerAction("fb-load-order-icons", 195, "inspect", {}, "Check Linux Mod Setup",
+    checkSetup, () => isBG3() && isNativeGame(discoveredPath()));
+
   context.registerSettings("Mods", Settings, undefined, isBG3, 150);
 
   context.once(() => {
@@ -534,6 +540,7 @@ function main(context: types.IExtensionContext) {
       const profile = selectors.profileById(context.api.getState(), profileId);
       if (profile?.gameId === GAME_ID) {
         forceRefresh(context.api);
+        await checkSetup();
       }
       await PakInfoCache.getInstance(context.api).save();
       return Promise.resolve();
@@ -543,9 +550,10 @@ function main(context: types.IExtensionContext) {
       onCheckModVersion(context.api, gameId, mods),
     );
 
-    context.api.events.on("gamemode-activated", async (gameMode: string) =>
-      onGameModeActivated(context.api, gameMode),
-    );
+    context.api.events.on("gamemode-activated", async (gameMode: string) => {
+      if (gameMode === GAME_ID) await checkSetup();
+      await onGameModeActivated(context.api, gameMode);
+    });
   });
 
   return true;
